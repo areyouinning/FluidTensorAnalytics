@@ -4,18 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Firefly Maze | FluidTA</title>
-<meta name="description" content="Kiddo's Games: guide Glim the firefly through a night maze to the glowing jar before the lantern runs out.">
+<meta name="description" content="Kiddo's Games: fly as Glim the firefly through a night hedge maze, floor after floor, to the glowing jar before the lantern runs out.">
 <link rel="stylesheet" href="/kg-kit.css">
 <script src="/fta.js" data-guest="kids" defer></script>
 </head>
 <body>
 <script src="/kg-core.js"></script>
 <script id="core">
-/* Firefly Maze, the rules. A fresh maze every round (recursive backtracker, then a few extra
-   openings so there is more than one way). d = 0: four by four, all lit, plenty of lantern.
-   d = 1: twelve by twelve, you only see near you, and the lantern is tight. */
+/* Firefly Maze, the rules. You are Glim, seeing down the hedge rows from her own eyes: up flies
+   forward, left and right turn, down turns around. A fresh maze every round (recursive backtracker,
+   then a few extra openings). Levels 1-5: one floor, four to ten cells across, darker and with fewer
+   shortcuts as they climb. Level 6 and up: the maze is stacked two, then three floors high, joined
+   by glowing updrafts; fly into one and it carries you to the floor above (or back down), and the
+   jar waits on the top floor. Turns and steps both cost lantern. */
 (function () {
-  var KG = window.KG, D = [[1, 0], [0, 1], [-1, 0], [0, -1]], NAME = { R: 0, D: 1, L: 2, U: 3 };
+  var KG = window.KG, D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   function gen(n, rng, loops) {
     /* open[c] bit k set means you can leave cell c in direction k */
     var open = new Uint8Array(n * n), seen = new Uint8Array(n * n), st = [0]; seen[0] = 1;
@@ -28,148 +31,219 @@
       var a = cx + cy * n, b = cx + D[k2][0] + (cy + D[k2][1]) * n; open[a] |= 1 << k2; open[b] |= 1 << (k2 + 2); }
     return open;
   }
-  function bfs(n, open, s, passUnknown, known) {
-    var dist = new Int16Array(n * n).fill(-1), from = new Int16Array(n * n).fill(-1), q = [s]; dist[s] = 0;
-    for (var i = 0; i < q.length; i++) { var c = q[i], x = c % n, y = (c / n) | 0;
-      for (var k = 0; k < 4; k++) { var nx = x + D[k][0], ny = y + D[k][1]; if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
-        var nc = nx + ny * n, can = passUnknown && !known[c] ? true : !!(open[c] & (1 << k));
-        if (can && dist[nc] < 0) { dist[nc] = dist[c] + 1; from[nc] = c; q.push(nc); } } }
-    return { dist: dist, from: from };
+  /* the cell next door on the same floor, or -1 through a hedge */
+  function side(s, c, k) { var NN = s.n * s.n, f = (c / NN) | 0, r = c - f * NN, x = r % s.n, y = (r / s.n) | 0, nx = x + D[k][0], ny = y + D[k][1];
+    if (nx < 0 || ny < 0 || nx >= s.n || ny >= s.n || !(s.open[c] & (1 << k))) return -1; return nx + ny * s.n + f * NN; }
+  /* where flying that way actually takes you: an updraft cell carries you to its other end */
+  function go(s, c, k) { var nc = side(s, c, k); return nc < 0 ? -1 : s.lift[nc] >= 0 ? s.lift[nc] : nc; }
+  function bfs(s, a) { var N = s.open.length, dist = new Int16Array(N).fill(-1), from = new Int32Array(N).fill(-1), dir = new Int8Array(N).fill(-1), q = [a]; dist[a] = 0;
+    for (var i = 0; i < q.length; i++) { var c = q[i]; for (var k = 0; k < 4; k++) { var nc = go(s, c, k); if (nc >= 0 && dist[nc] < 0) { dist[nc] = dist[c] + 1; from[nc] = c; dir[nc] = k; q.push(nc); } } }
+    return { dist: dist, from: from, dir: dir };
   }
   function make(d, seed) {
-    var rng = KG.rng(seed), n = Math.round(KG.lerp(4, 12, d)), open = gen(n, rng, Math.round(n * KG.lerp(1.2, 0.2, d)));
-    var goal = n * n - 1, path = bfs(n, open, 0).dist[goal], stepT = 0.2;
-    var vis = d < 0.35 ? 99 : KG.lerp(6, 2.4, (d - 0.35) / 0.65);
-    var drops = []; for (var i = 0; i < 3; i++) { var c = 1 + rng.int(n * n - 2); if (drops.indexOf(c) < 0 && c !== goal) drops.push(c); }
+    var rng = KG.rng(seed), L = d < 0.55 ? 1 : d < 0.8 ? 2 : 3;
+    var n = L === 1 ? Math.round(KG.lerp(4, 10, d / 0.55)) : Math.round(KG.lerp(6, 8, (d - 0.55) / 0.45)), NN = n * n;
+    var s = { n: n, L: L, open: new Uint8Array(NN * L), lift: new Int32Array(NN * L).fill(-1) };
+    for (var f = 0; f < L; f++) s.open.set(gen(n, rng, Math.round(n * KG.lerp(1.2, 0.1, d))), f * NN);
+    /* two updrafts between each pair of floors, never on the start square and never sharing a square */
+    var used = { 0: 1 };
+    for (f = 0; f < L - 1; f++) for (var u = 0; u < 2; u++) { var xy; do { xy = rng.int(NN); } while (used[xy]); used[xy] = 1; s.lift[xy + f * NN] = xy + (f + 1) * NN; s.lift[xy + (f + 1) * NN] = xy + f * NN; }
+    var B = bfs(s, 0), goal = NN - 1;
+    if (L > 1) { var best = -1; for (var c = (L - 1) * NN; c < L * NN; c++) if (s.lift[c] < 0 && B.dist[c] > best) { best = B.dist[c]; goal = c; } }
+    /* the lantern: the shortest way's steps and turns, times a margin that shrinks with the level */
+    var steps = B.dist[goal], turns = 0, stepT = 0.22, turnT = 0.2;
+    for (c = goal; B.from[c] >= 0; c = B.from[c]) if (B.from[B.from[c]] >= 0 && B.dir[B.from[c]] !== B.dir[c]) turns++;
+    var lamp = (steps * stepT + turns * turnT) * KG.lerp(12, 2.4, Math.sqrt(d)) + 8;
+    var drops = []; for (var i = 0; i < 3 + L; i++) { c = rng.int(NN * L); if (c && drops.indexOf(c) < 0 && c !== goal && s.lift[c] < 0) drops.push(c); }
+    var face = s.open[0] & 1 ? 0 : 1;
     var sim = {
-      d: d, n: n, open: open, goal: goal, vis: vis, t: 0, events: [], done: false, won: false, drops: drops,
-      lamp: path * stepT * KG.lerp(4.5, 1.6, d) + 4, lampMax: 0, pos: 0, px: 0, py: 0, from: 0, move: 1, want: -1, stepT: stepT, cool: 0,
-      seen: new Uint8Array(n * n), trail: [],
-      look: function () { var x = this.pos % n, y = (this.pos / n) | 0;
-        for (var c = 0; c < n * n; c++) { var cx = c % n, cy = (c / n) | 0; if (Math.hypot(cx - x, cy - y) <= this.vis) this.seen[c] = 1; } },
+      d: d, n: n, L: L, open: s.open, lift: s.lift, goal: goal, t: 0, events: [], done: false, won: false, drops: drops,
+      light: d < 0.2 ? 6 : KG.lerp(6, 2.6, d), showMap: d < 0.2,
+      lamp: lamp, lampMax: lamp, pos: 0, from: 0, via: 0, move: 1, face: face, faceFrom: face, turnU: 1, stepT: stepT, turnT: turnT, cool: 0,
+      q: null, pressN: null, lastDir: null, lifted: null, seen: new Uint8Array(NN * L),
+      floor: function (c) { return ((c == null ? this.pos : c) / NN) | 0; },
+      /* she sees down every open row from where she is, as far as her light reaches, stopping at an updraft */
+      look: function () { this.seen[this.pos] = 1;
+        for (var k = 0; k < 4; k++) { var c = this.pos; for (var j = 0; j < Math.ceil(this.light); j++) { c = side(this, c, k); if (c < 0) break; this.seen[c] = 1; if (this.lift[c] >= 0) break; } } },
       step: function (dt, inp) {
         if (this.done) return;
-        this.t += dt; this.lamp -= dt; this.cool -= dt; this.move = Math.min(1, this.move + dt / this.stepT);
-        if (inp && inp.dir) this.want = NAME[inp.dir]; else if (inp && !inp.dir && inp.hold !== true) this.want = -1;
-        if (this.want >= 0 && this.cool <= 0) {
-          var k = this.want;
-          if (this.open[this.pos] & (1 << k)) { this.from = this.pos; this.pos += D[k][0] + D[k][1] * n; this.move = 0; this.cool = this.stepT; this.look(); this.events.push('tick');
-            var di = this.drops.indexOf(this.pos); if (di >= 0) { this.drops.splice(di, 1); this.lamp += 4; this.events.push('star'); }
-            if (this.pos === this.goal) { this.done = true; this.won = true; return; } }
+        this.t += dt; this.lamp -= dt; this.cool -= dt;
+        this.move = Math.min(1, this.move + dt / this.stepT); this.turnU = Math.min(1, this.turnU + dt / this.turnT);
+        /* a turn happens once per press; forward keeps going while it is held */
+        if (inp && inp.pressN != null) { if (inp.pressN !== this.pressN) { this.pressN = inp.pressN; this.q = inp.press; } }
+        else if (inp && inp.dir && inp.dir !== this.lastDir) this.q = inp.dir;
+        this.lastDir = inp ? inp.dir : null;
+        if (this.cool > 0) return this.out();
+        var act = this.q || (inp && inp.dir === 'U' ? 'U' : null); this.q = null;
+        if (act === 'U') {
+          var raw = side(this, this.pos, this.face), to = go(this, this.pos, this.face);
+          if (to < 0) { this.events.push('bump'); this.cool = 0.3; return this.out(); }
+          this.from = this.pos; this.via = raw; this.pos = to; this.move = 0; this.cool = this.stepT;
+          if (to !== raw) { this.lifted = { t: this.t, up: to > raw }; this.events.push({ s: 'lift', up: to > raw, f: this.floor() + 1 }); } else this.events.push('tick');
+          this.look();
+          var di = this.drops.indexOf(this.pos); if (di >= 0) { this.drops.splice(di, 1); this.lamp = Math.min(this.lamp + 5, this.lampMax + 5); this.events.push('star'); }
+          if (this.pos === this.goal) { this.done = true; this.won = true; return; }
+        } else if (act === 'L' || act === 'R' || act === 'D') {
+          this.faceFrom = this.face; this.face = (this.face + (act === 'R' ? 1 : act === 'L' ? 3 : 2)) % 4; this.turnU = 0; this.cool = this.turnT * (act === 'D' ? 1.4 : 1); this.events.push('turn');
         }
-        if (this.lamp <= 0) { this.lamp = 0; this.done = true; this.won = false; }
-      }
+        this.out();
+      },
+      out: function () { if (this.lamp <= 0) { this.lamp = 0; this.done = true; this.won = false; } }
     };
-    sim.lampMax = sim.lamp; sim.look();
+    sim.look();
     return sim;
   }
-  /* the evaluator's child: heads for the jar's glow, peeks about three cells down each branch he
-     can see and skips one that plainly dead-ends, prefers places he has not been, and sometimes
-     just takes the wrong branch at a fork. No whole-maze planning: five-year-olds don't. */
-  function deadEnd(sim, from, k, depth) {
-    var n = sim.n, c = from + KG.games.maze.D[k][0] + KG.games.maze.D[k][1] * n, back = (k + 2) % 4;
-    if (c === sim.goal || !sim.seen[c]) return false;
+  /* the evaluator's child. At each new square he picks where he wants to go: toward the jar's glow when
+     he is on its floor, else toward an updraft he has seen going up, else somewhere new. He peeks about
+     three squares down each row he can see and skips one that plainly dead-ends, and sometimes just takes
+     the wrong one. Then he turns until he faces it (one press per turn, a reaction time apart) and holds
+     forward, which can carry him a square past a turn he meant to take. */
+  function deadEnd(s, from, k, depth) {
+    var c = side(s, from, k), back = (k + 2) % 4;
+    if (c < 0 || c === s.goal || !s.seen[c] || s.lift[c] >= 0) return false;
     if (depth <= 0) return false;
-    var outs = []; for (var i = 0; i < 4; i++) if (i !== back && (sim.open[c] & (1 << i))) outs.push(i);
+    var outs = []; for (var i = 0; i < 4; i++) if (i !== back && (s.open[c] & (1 << i))) outs.push(i);
     if (!outs.length) return true;
-    return outs.every(function (i) { return deadEnd(sim, c, i, depth - 1); });
+    return outs.every(function (i) { return deadEnd(s, c, i, depth - 1); });
   }
-  function kid(sim, k, rng) {
-    var n = sim.n, D = KG.games.maze.D, gx = sim.goal % n, gy = (sim.goal / n) | 0;
-    if (!sim.visits) sim.visits = new Uint8Array(n * n);
-    if (sim.lastKid !== sim.pos) { sim.visits[sim.pos]++; sim.lastKid = sim.pos; }
-    var opts = [];
-    for (var i = 0; i < 4; i++) if (sim.open[sim.pos] & (1 << i)) opts.push(i);
-    var scored = opts.map(function (i) { var c = sim.pos + D[i][0] + D[i][1] * n, x = c % n, y = (c / n) | 0;
-      var sc = Math.hypot(x - gx, y - gy) + sim.visits[c] * 2.5 + (deadEnd(sim, sim.pos, i, 3) ? 40 : 0); return { i: i, sc: sc }; });
-    scored.sort(function (a, b) { return a.sc - b.sc; });
-    var pick = scored.length > 1 && rng() < k.mistake * 1.5 ? scored[1 + rng.int(scored.length - 1)].i : scored[0].i;
-    return { dir: 'RDLU'[pick] };
-  }  KG.games.maze = { make: make, kid: kid, maxT: 120, D: D };
+  function kid(s, k, rng) {
+    var n = s.n, NN = n * n;
+    if (!s.visits) { s.visits = new Uint8Array(s.open.length); s.kn = 0; }
+    if (s.kidAt !== s.pos) {
+      s.visits[s.pos]++; s.kidAt = s.pos;
+      var fl = s.floor(), gf = s.floor(s.goal), tgt = null;
+      if (fl === gf) tgt = s.goal % NN;
+      else { var bd = 1e9; for (var c = fl * NN; c < (fl + 1) * NN; c++) if (s.seen[c] && s.lift[c] > c) { var r = c - fl * NN, dd = Math.abs(r % n - (s.pos - fl * NN) % n) + Math.abs(((r / n) | 0) - (((s.pos - fl * NN) / n) | 0)); if (dd < bd) { bd = dd; tgt = r; } } }
+      var opts = []; for (var i = 0; i < 4; i++) { var to = go(s, s.pos, i); if (to < 0) continue;
+        var tr = to % NN, tf = s.floor(to), sc = s.visits[to] * 2.5 + (deadEnd(s, s.pos, i, 3) ? 40 : 0);
+        if (tgt != null) sc += Math.hypot(tr % n - tgt % n, ((tr / n) | 0) - ((tgt / n) | 0)); else sc += rng() * 1.5;
+        if (tf > fl) sc -= 100; if (tf < fl) sc += 30;
+        opts.push({ i: i, sc: sc }); }
+      opts.sort(function (a, b) { return a.sc - b.sc; });
+      s.kidWant = opts.length > 1 && rng() < k.mistake * 1.5 ? opts[1 + rng.int(opts.length - 1)].i : opts.length ? opts[0].i : s.face;
+    }
+    var rel = (s.kidWant - s.face + 4) % 4;
+    if (rel === 0) return { dir: 'U' };
+    var name = 'URDL'[rel]; return { dir: name, press: name, pressN: ++s.kn };
+  }
+  KG.games.maze = { make: make, kid: kid, maxT: 150, D: D, side: side };
 })();
 </script>
 <script src="/kg-kit.js"></script>
 <script src="/kg-gl.js"></script>
 <script>
-/* Firefly Maze, the pictures: a night maze of clay hedges. Glim's lantern lights a circle around
-   her (the lamp uniform in kg-gl); paths she has seen keep a faint glow; the jar always shines. */
+/* Firefly Maze, the pictures: Glim's own view down the night hedge rows. Her lantern lights a circle
+   around her (the lamp uniform in kg-gl), so hedges fade into the dark beyond it; the jar, the updrafts
+   and the blue drops glow through the night. Each floor has its own hedge color. A map in the corner
+   fills in as she sees more of the floor she is on. */
 (function () {
-  var G = KG.games.maze, M4 = KG.M4, R = null, clay = {}, mesh = {}, built = null, cam = null, seenN = -1, trail = [], swirl = [], CS = 2;
-  function W(sim, c) { var n = sim.n; return [((c % n) - (n - 1) / 2) * CS, (((c / n) | 0) - (n - 1) / 2) * CS]; }
+  var G = KG.games.maze, M4 = KG.M4, R = null, clay = {}, mesh = {}, built = null, cam = null, CS = 2, FH = 0;
+  var GROUND = [[0.16, 0.36, 0.26], [0.16, 0.3, 0.42], [0.3, 0.22, 0.4]], HEDGE = [[0.2, 0.6, 0.36], [0.18, 0.5, 0.62], [0.55, 0.32, 0.66]];
+  function W(sim, c) { var n = sim.n, r = c % (n * n); return [((r % n) - (n - 1) / 2) * CS, (((r / n) | 0) - (n - 1) / 2) * CS]; }
   function build(gl, sim) {
     if (!R) { R = KG.GL(gl); R.loadPack('/kg-art/maze').then(function (m) { clay = m; }).catch(function () {}); }
-    var n = sim.n, g = new R.Mesh(), h = new R.Mesh(), rng = KG.rng(n * 31 + sim.goal);
-    for (var c = 0; c < n * n; c++) { var p = W(sim, c), x = c % n, y = (c / n) | 0; g.box(CS, 0.2, CS, (x + y) % 2 ? [0.16, 0.36, 0.26] : [0.13, 0.31, 0.22], M4.trs(p[0], -0.1, p[1])); }
-    g.box(n * CS + 1.5, 0.5, n * CS + 1.5, [0.1, 0.2, 0.16], M4.trs(0, -0.45, 0));
-    mesh.ground = R.upload(g);
-    function wall(x0, z0, x1, z1) { for (var k = 0; k <= 4; k++) { var u = k / 4, r = 0.42 + rng() * 0.12, tone = 0.8 + rng() * 0.3;
-      h.sphere(r, [0.2 * tone, 0.6 * tone, 0.36 * tone], M4.trs(x0 + (x1 - x0) * u, 0.38 + rng() * 0.15, z0 + (z1 - z0) * u), 9, 6, 1.15); } }
-    var o = -(n * CS) / 2;
-    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) { var b = sim.open[x + y * n], X = o + x * CS, Z = o + y * CS;
-      if (!(b & 2)) wall(X, Z + CS, X + CS, Z + CS); if (!(b & 1)) wall(X + CS, Z, X + CS, Z + CS);
-      if (y === 0) wall(X, Z, X + CS, Z); if (x === 0) wall(X, Z, X, Z + CS); }
-    mesh.walls = R.upload(h);
+    var n = sim.n, NN = n * n, rng = KG.rng(n * 31 + sim.goal), o = -(n * CS) / 2;
+    mesh.ground = []; mesh.walls = [];
+    for (var f = 0; f < sim.L; f++) {
+      var g = new R.Mesh(), h = new R.Mesh(), gc = GROUND[f], hc = HEDGE[f];
+      for (var c = 0; c < NN; c++) { var p = W(sim, c), x = c % n, y = (c / n) | 0, k = (x + y) % 2 ? 1 : 0.85; g.box(CS, 0.2, CS, [gc[0] * k, gc[1] * k, gc[2] * k], M4.trs(p[0], -0.1, p[1])); }
+      g.box(n * CS + 3, 0.5, n * CS + 3, [gc[0] * 0.6, gc[1] * 0.6, gc[2] * 0.6], M4.trs(0, -0.45, 0));
+      mesh.ground.push(R.upload(g));
+      /* a hedge is two rows of clay puffs, tall enough that you cannot see over it from Glim's height */
+      var wall = function (x0, z0, x1, z1) { for (var k = 0; k < 4; k++) { var u = k / 4, tone = 0.8 + rng() * 0.3;
+          h.sphere(0.38 + rng() * 0.08, [hc[0] * tone, hc[1] * tone, hc[2] * tone], M4.trs(x0 + (x1 - x0) * u, 0.4, z0 + (z1 - z0) * u), 9, 6, 1.1);
+          if (k) h.sphere(0.36 + rng() * 0.08, [hc[0] * tone * 0.9, hc[1] * tone, hc[2] * tone * 0.9], M4.trs(x0 + (x1 - x0) * u, 1.15, z0 + (z1 - z0) * u), 8, 6, 1.05); } };
+      for (y = 0; y < n; y++) for (x = 0; x < n; x++) { var b = sim.open[x + y * n + f * NN], X = o + x * CS, Z = o + y * CS;
+        if (!(b & 2)) wall(X, Z + CS, X + CS, Z + CS); if (!(b & 1)) wall(X + CS, Z, X + CS, Z + CS);
+        if (y === 0) wall(X, Z, X + CS, Z); if (x === 0) wall(X, Z, X, Z + CS); }
+      /* the corner posts the rows leave open */
+      for (y = 0; y <= n; y++) for (x = 0; x <= n; x++) h.sphere(0.42, [hc[0] * 0.85, hc[1] * 0.9, hc[2] * 0.85], M4.trs(o + x * CS, 0.6, o + y * CS), 9, 6, 1.6);
+      mesh.walls.push(R.upload(h));
+    }
     var s = new R.Mesh(); s.sphere(1, [1, 1, 1], null, 12, 8); mesh.ball = R.upload(s);
-    built = sim; seenN = -1; trail = [];
+    /* stars on a dome, and an arrow for the updrafts */
+    var st = new R.Mesh(), sr = KG.rng(7); for (var i = 0; i < 160; i++) { var a = sr() * 6.283, e = 0.25 + sr() * 1.2, rr = 30; st.sphere(0.1 + sr() * 0.12, [1, 0.97, 0.85], M4.trs(Math.cos(a) * Math.cos(e) * rr, Math.sin(e) * rr, Math.sin(a) * Math.cos(e) * rr), 5, 3); }
+    mesh.stars = R.upload(st);
+    var ar = new R.Mesh(); ar.cyl(0.35, 0, 0.45, [1, 1, 1], null, 4); ar.cyl(0.13, 0.13, 0.45, [1, 1, 1], M4.trs(0, -0.45, 0), 8); mesh.arrow = R.upload(ar);
+    built = sim; cam = null;
   }
-  function memory(sim) { /* faintly glowing floor where Glim has been able to see */
-    var n = 0; for (var c = 0; c < sim.seen.length; c++) n += sim.seen[c]; if (n === seenN) return; seenN = n;
-    var m = new R.Mesh(); for (c = 0; c < sim.seen.length; c++) if (sim.seen[c]) { var p = W(sim, c); m.box(CS * 0.96, 0.05, CS * 0.96, [0.32, 0.55, 0.42], M4.trs(p[0], 0.03, p[1])); }
-    mesh.mem = m.p.length ? R.upload(m) : null;
-  }
+  function yawOf(k) { return Math.atan2(G.D[k][0], G.D[k][1]); }
   function draw(gl, sim, view) {
     if (built !== sim) build(gl, sim);
-    memory(sim);
-    var t = view.t, n = sim.n, asp = view.w / view.h, touch = document.body.classList.contains('kg-touch');
-    var a = W(sim, sim.from), b = W(sim, sim.pos), e = 1 - Math.pow(1 - sim.move, 3), gx = a[0] + (b[0] - a[0]) * e, gz = a[1] + (b[1] - a[1]) * e;
-    var size = n * CS, whole = size <= 12 && asp > 0.7, D = whole ? Math.max(12, (size / 2 + 1.5) / (Math.tan(0.42) * Math.min(1, asp))) : 16;
-    var at = whole ? [0, 0, touch ? 2.2 : 0.4] : [gx, 0, gz + (touch ? 2.6 : 0.8)], want = [at[0], D * 0.86, at[2] + D * 0.55];
-    if (!cam || sim.t < 0.05) cam = { e: want.slice(), a: at.slice() };
-    for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.08; cam.a[i] += (at[i] - cam.a[i]) * 0.1; }
-    var lit = sim.vis < 50 ? (sim.vis + 0.5) * CS : 0;
-    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.84, sky: [0.03, 0.04, 0.12], fog: [0.03, 0.04, 0.12], fogR: [40, 90], light: [0.3, 0.9, 0.5], lamp: lit ? [gx, 0.6, gz, lit] : null });
-    R.draw(mesh.ground, M4.id(), { clay: 3 });
-    if (lit && mesh.mem) R.draw(mesh.mem, M4.id(), { glow: true, tint: [0.55, 0.6, 0.6] });
-    R.draw(mesh.walls, M4.id(), { clay: 4, outline: 0 });
-    sim.drops.forEach(function (dc) { var p = W(sim, dc); R.gem(M4.trs(p[0], 0.35 + Math.sin(t * 4 + dc) * 0.1, p[1], t, 0.2), R.gemU(t * 1.4, dc), [0.35, 0.7, 1], [0.85, 0.95, 1.1], { glow: true }); });
-    /* the jar: always shining, so he knows where to go */
-    var j = W(sim, sim.goal), pulse = 1 + 0.08 * Math.sin(t * 3);
-    R.draw(mesh.ball, M4.trs(j[0], 0.6, j[1], 0, 1.3 * pulse), { unlit: true, glow: true, alpha: 0.22, tint: [1, 0.85, 0.4] });
-    R.draw(clay.jar || mesh.ball, M4.trs(j[0], 0, j[1], 0, clay.jar ? 1.5 : 0.4), { glow: true, outline: 0.02 });
-    /* Glim and her trail */
-    if (!trail.length || Math.hypot(trail[trail.length - 1][0] - gx, trail[trail.length - 1][1] - gz) > 0.3) trail.push([gx, gz, t]);
-    trail = trail.filter(function (p) { return t - p[2] < 2.5; });
-    /* Glim flies like the birds on FluidTA's Strouhal page: cruising flyers beat their wings at f A / U = 0.3,
-       so the faster she goes the faster her wings beat (with a hover beat when she is still). Each half-stroke
-       sheds a swirl off one side then the other, so her glowing trail zigzags: a reverse von Karman street,
-       the wake that pushes a flyer forward instead of holding it back */
-    var gv = draw.gp ? Math.hypot(gx - draw.gp[0], gz - draw.gp[1]) * 60 : 0; draw.gp = [gx, gz];
-    draw.U = (draw.U || 0) + (Math.min(gv, 12) - (draw.U || 0)) * 0.1;
-    var fb = 5 + 0.3 * draw.U / 0.25, oldWing = draw.wing || 0; draw.wing = oldWing + fb / 60;
-    if (Math.floor(draw.wing * 2) !== Math.floor(oldWing * 2) && draw.U > 1) { var sgn = Math.floor(draw.wing * 2) % 2 ? 1 : -1, fyaw = draw.yaw || 0; swirl.push([gx + Math.cos(fyaw) * 0.25 * sgn, gz - Math.sin(fyaw) * 0.25 * sgn, t, sgn]); }
-    swirl = swirl.filter(function (p) { return t - p[2] < 1.6; });
-    swirl.forEach(function (p) { var k = 1 - (t - p[2]) / 1.6, an = (t - p[2]) * 6 * p[3]; for (var q = 0; q < 3; q++) R.draw(mesh.ball, M4.trs(p[0] + Math.cos(an + q * 2.1) * 0.18 * (1.4 - k), 0.5, p[1] + Math.sin(an + q * 2.1) * 0.18 * (1.4 - k), 0, 0.05 * k + 0.01), { unlit: true, glow: true, tint: [1, 0.9, 0.45] }); });
-    trail.forEach(function (p) { var k = 1 - (t - p[2]) / 2.5; R.draw(mesh.ball, M4.trs(p[0], 0.5, p[1], 0, 0.06 * k + 0.015), { unlit: true, glow: true, tint: [1, 0.9, 0.45], alpha: 0.6 }); });
-    var mk = sim.pos !== sim.from ? sim.pos - sim.from : 0, yaw = mk === 1 ? Math.PI / 2 : mk === -1 ? -Math.PI / 2 : mk > 1 ? 0 : mk < -1 ? Math.PI : (draw.yaw || 0); draw.yaw = yaw;
-    R.draw(mesh.ball, M4.trs(gx, 0.7, gz, 0, 0.9), { unlit: true, glow: true, alpha: 0.18, tint: [1, 0.95, 0.5] });
-    R.draw(clay['firefly' + (Math.floor((draw.wing || 0) * 2) % 2)] || mesh.ball, M4.trs(gx, 0.35 + Math.sin(t * 6) * 0.08, gz, yaw, clay.firefly0 ? 1.5 : 0.35), { glow: true, outline: 0.02 });
-    lanternBar(view.ink, sim, view);
+    var t = view.t, n = sim.n, NN = n * n, asp = view.w / view.h;
+    /* where Glim is: gliding from the last square, turning with an ease */
+    var a = W(sim, sim.from), b = W(sim, sim.via), e = 1 - Math.pow(1 - sim.move, 3), gx = a[0] + (b[0] - a[0]) * e, gz = a[1] + (b[1] - a[1]) * e;
+    var y0 = yawOf(sim.faceFrom), y1 = yawOf(sim.face), dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0)), te = sim.turnU < 1 ? 0.5 - 0.5 * Math.cos(Math.PI * sim.turnU) : 1, yaw = y0 + dy * te;
+    var hx = Math.sin(yaw), hz = Math.cos(yaw);
+    /* an updraft: the old floor rises away, a flash of light, and the new floor rises into place */
+    var lk = sim.lifted ? (sim.t - sim.lifted.t) / 0.9 : 9, fl = sim.floor(), rise = 0, flash = 0;
+    if (lk < 1) { flash = Math.sin(Math.PI * Math.min(1, lk * 1.1)); if (lk < 0.5) { fl = sim.floor(sim.from); rise = (sim.lifted.up ? 1 : -1) * lk * 3; } else rise = (sim.lifted.up ? -1 : 1) * (1 - lk) * 3; }
+    var bob = sim.move < 1 ? Math.sin(sim.move * Math.PI) * 0.06 : Math.sin(t * 2) * 0.02;
+    var eye = [gx - hx * 0.85, 0.72 + bob + rise, gz - hz * 0.85], at = [eye[0] + hx * 4, eye[1] - 0.25, eye[2] + hz * 4];
+    var lit = sim.light * CS;
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: eye, at: at, fov: asp < 1 ? 1.25 : 0.95, sky: [0.03, 0.04, 0.12], fog: [0.03, 0.04, 0.12], fogR: [lit * 1.5, 80], light: [0.3, 0.9, 0.5], lamp: [gx, 0.7, gz, lit], far: 200 });
+    R.draw(mesh.stars, M4.trs(eye[0], 0, eye[2]), { unlit: true, glow: true });
+    R.draw(mesh.ground[fl], M4.id(), { clay: 3 });
+    R.draw(mesh.walls[fl], M4.id(), { clay: 4, outline: 0 });
+    /* blue drops of light */
+    sim.drops.forEach(function (dc) { if (sim.floor(dc) !== fl) return; var p = W(sim, dc); R.gem(M4.trs(p[0], 0.55 + Math.sin(t * 4 + dc) * 0.1, p[1], t, 0.24), R.gemU(t * 1.4, dc), [0.35, 0.7, 1], [0.85, 0.95, 1.1], { glow: true }); });
+    /* updrafts: a column of light with arrows riding it, gold going up and blue going down */
+    for (var c = fl * NN; c < (fl + 1) * NN; c++) { if (sim.lift[c] < 0) continue; var up = sim.lift[c] > c, p = W(sim, c), col = up ? [1, 0.82, 0.3] : [0.4, 0.7, 1];
+      R.draw(mesh.ball, M4.trs(p[0], 3, p[1], 0, 0.75, 4.5, 0.75), { unlit: true, glow: true, alpha: 0.2, tint: col });
+      for (var q = 0; q < 3; q++) { var ph = ((t * 0.6 + q / 3) % 1), ay = up ? ph * 3.2 : 3.2 - ph * 3.2;
+        R.draw(mesh.arrow, M4.mul(M4.trs(p[0], ay + 0.3, p[1], t * 2 + q * 2, 0.9), up ? M4.id() : M4.rotX(Math.PI)), { unlit: true, glow: true, tint: col, alpha: Math.sin(ph * Math.PI) * 0.9 + 0.05 }); } }
+    /* the jar, with a beam of light standing over it so it can be found from anywhere on its floor */
+    if (sim.floor(sim.goal) === fl) { var j = W(sim, sim.goal), pulse = 1 + 0.08 * Math.sin(t * 3);
+      R.draw(mesh.ball, M4.trs(j[0], 7, j[1], 0, 0.5, 9, 0.5), { unlit: true, glow: true, alpha: 0.16, tint: [1, 0.85, 0.4] });
+      R.draw(mesh.ball, M4.trs(j[0], 0.6, j[1], 0, 1.2 * pulse), { unlit: true, glow: true, alpha: 0.25, tint: [1, 0.85, 0.4] });
+      R.draw(clay.jar || mesh.ball, M4.trs(j[0], 0, j[1], t * 0.5, clay.jar ? 1.5 : 0.4), { glow: true, outline: 0.02 }); }
+    /* fireflies keeping her company, flitting in the lantern light */
+    for (var fI = 0; fI < 6; fI++) { var an = t * (0.6 + fI * 0.13) + fI * 2, rr = 1.2 + (fI % 3) * 0.9;
+      R.draw(mesh.ball, M4.trs(gx + Math.cos(an) * rr, 0.6 + Math.sin(t * 1.7 + fI) * 0.4 + fI % 2, gz + Math.sin(an * 1.3) * rr, 0, 0.05), { unlit: true, glow: true, tint: [1, 0.95, 0.5] }); }
+    overlay(view.ink, sim, view, gx, gz, yaw, fl, flash, t);
   }
-  /* the lantern bar, so the time left is a picture */
-  function lanternBar(c, sim, view) {
+  /* the 2D layer: the map of this floor, the floor dots, Glim's lantern bar, and the updraft's flash */
+  function overlay(c, sim, view, gx, gz, yaw, fl, flash, t) {
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    var n = sim.n, NN = n * n, S = Math.min(160, view.w * 0.34), cs = S / n, mx = view.w - S - 12, my = 64;
+    c.fillStyle = 'rgba(8,12,30,.72)'; c.beginPath(); c.roundRect(mx - 6, my - 6, S + 12, S + 12, 12); c.fill();
+    for (var r = 0; r < NN; r++) { var cc = r + fl * NN; if (!sim.seen[cc] && !sim.showMap) continue;
+      var x = mx + (r % n) * cs, y = my + ((r / n) | 0) * cs, b = sim.open[cc];
+      c.fillStyle = sim.seen[cc] ? 'rgba(120,200,150,.35)' : 'rgba(120,200,150,.12)'; c.fillRect(x, y, cs, cs);
+      c.strokeStyle = ['#7FE0A0', '#7FC8F0', '#C9A0F0'][fl]; c.lineWidth = Math.max(1.5, cs * 0.12); c.lineCap = 'round'; c.beginPath();
+      if (!(b & 1)) { c.moveTo(x + cs, y); c.lineTo(x + cs, y + cs); } if (!(b & 2)) { c.moveTo(x, y + cs); c.lineTo(x + cs, y + cs); }
+      if (!(b & 4)) { c.moveTo(x, y); c.lineTo(x, y + cs); } if (!(b & 8)) { c.moveTo(x, y); c.lineTo(x + cs, y); } c.stroke();
+      if (sim.lift[cc] >= 0) { var up = sim.lift[cc] > cc; c.fillStyle = up ? '#FFC21A' : '#5CB8FF'; c.beginPath(); var cx = x + cs / 2, cy = y + cs / 2, s2 = cs * 0.3;
+        if (up) { c.moveTo(cx, cy - s2); c.lineTo(cx + s2, cy + s2); c.lineTo(cx - s2, cy + s2); } else { c.moveTo(cx, cy + s2); c.lineTo(cx + s2, cy - s2); c.lineTo(cx - s2, cy - s2); } c.fill(); }
+      if (sim.drops.indexOf(cc) >= 0) { c.fillStyle = '#5CC8FF'; c.beginPath(); c.arc(x + cs / 2, y + cs / 2, cs * 0.18, 0, 7); c.fill(); } }
+    if (sim.floor(sim.goal) === fl) { var gr = sim.goal % NN; c.fillStyle = '#FFD866'; c.beginPath(); c.arc(mx + (gr % n + 0.5) * cs, my + (((gr / n) | 0) + 0.5) * cs, cs * 0.32 * (1 + 0.15 * Math.sin(t * 4)), 0, 7); c.fill(); }
+    /* Glim, an arrow pointing the way she faces */
+    var px = mx + (gx / CS + (n - 1) / 2 + 0.5) * cs, py = my + (gz / CS + (n - 1) / 2 + 0.5) * cs, hx = Math.sin(yaw), hz = Math.cos(yaw), s3 = Math.max(6, cs * 0.38);
+    c.fillStyle = '#FFF08C'; c.beginPath(); c.moveTo(px + hx * s3, py + hz * s3); c.lineTo(px - hx * s3 * 0.7 - hz * s3 * 0.7, py - hz * s3 * 0.7 + hx * s3 * 0.7); c.lineTo(px - hx * s3 * 0.7 + hz * s3 * 0.7, py - hz * s3 * 0.7 - hx * s3 * 0.7); c.closePath(); c.fill();
+    /* which floor: a stack of dots beside the map, the top one the jar's */
+    if (sim.L > 1) for (var f = 0; f < sim.L; f++) { var dyy = my + S - 10 - f * 22; c.fillStyle = f === fl ? ['#7FE0A0', '#7FC8F0', '#C9A0F0'][f] : 'rgba(255,255,255,.25)'; c.beginPath(); c.arc(mx - 22, dyy, f === fl ? 8 : 6, 0, 7); c.fill(); if (f === sim.L - 1) { c.fillStyle = '#FFD866'; c.beginPath(); c.arc(mx - 22, dyy - 13, 3, 0, 7); c.fill(); } }
+    /* the lantern bar, so the time left is a picture */
     var bw = Math.min(260, view.w * 0.5), bx = (view.w - bw) / 2, by = view.h - 32, fr = sim.lamp / sim.lampMax;
     c.fillStyle = 'rgba(255,248,236,.25)'; c.beginPath(); c.roundRect(bx, by, bw, 16, 8); c.fill();
-    c.fillStyle = fr > 0.3 ? '#FFC21A' : '#FF7A1A'; c.beginPath(); c.roundRect(bx, by, Math.max(16, bw * fr), 16, 8); c.fill();
-  }  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#0D1636"/><g stroke="#3FB872" stroke-width="8" stroke-linecap="round" fill="none"><path d="M30 30h200v90H30zM80 30v50M130 120V70h50M180 30v30"/></g>' +
-    '<circle cx="205" cy="95" r="26" fill="#FFD866" opacity=".35"/><rect x="194" y="84" width="22" height="24" rx="5" fill="#DDEFFF"/><rect x="192" y="80" width="26" height="6" fill="#B07A3A"/>' +
-    '<circle cx="56" cy="56" r="20" fill="#FFF08C" opacity=".4"/><ellipse cx="56" cy="61" rx="7" ry="8" fill="#FFE14D"/><circle cx="56" cy="50" r="7" fill="#3B3060"/><circle cx="53" cy="49" r="2" fill="#fff"/><circle cx="59" cy="49" r="2" fill="#fff"/></svg>';
+    c.fillStyle = fr > 0.3 ? '#FFC21A' : '#FF7A1A'; c.beginPath(); c.roundRect(bx, by, Math.max(16, bw * Math.min(1, fr)), 16, 8); c.fill();
+    if (flash > 0) { c.fillStyle = 'rgba(255,236,170,' + (flash * 0.85).toFixed(3) + ')'; c.fillRect(0, 0, view.w, view.h); }
+  }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#0D1636"/>' +
+    '<path d="M0 150L95 70h70l95 80z" fill="#1F4A33"/><path d="M0 0l95 70v-40L0 0zM260 0l-95 70v-40z" fill="#2F9A5A"/><path d="M0 150V0l95 70v0L0 150zM260 150V0l-95 70z" fill="#3FB872"/>' +
+    '<rect x="95" y="30" width="70" height="40" fill="#0A1230"/><rect x="118" y="44" width="24" height="26" rx="5" fill="#DDEFFF"/><rect x="116" y="40" width="28" height="6" fill="#B07A3A"/><circle cx="130" cy="56" r="22" fill="#FFD866" opacity=".35"/>' +
+    '<circle cx="40" cy="30" r="2" fill="#fff"/><circle cx="210" cy="22" r="2" fill="#fff"/><circle cx="200" cy="100" r="4" fill="#FFF08C"/><circle cx="64" cy="112" r="3" fill="#FFF08C"/></svg>';
+
   KG.boot({
     id: 'maze', title: 'Firefly Maze', bg: '#0D1636', controls: 'dpad', webgl: true, overlay: true, art: art,
-    how: 'Fly Glim to the glowing jar before the lantern runs out. Blue drops add more light.',
+    how: 'You are Glim the firefly! Up flies forward, left and right turn, down turns around. Find the glowing jar before the lantern runs out. Golden updrafts carry you up to the next floor.',
     make: G.make, draw: draw,
     hud: function (sim) { return [{ icon: 'clock', text: Math.ceil(sim.lamp) }]; },
-    onEvent: function (ev, sim) { if (ev === 'tick') { KG.sfx.tick(); sim._steps = (sim._steps || 0) + 1; if (sim._steps % 10 === 0) KG.say(sim._steps + ' steps!'); } else KG.play(ev); }
+    onEvent: function (ev, sim) {
+      if (ev === 'tick') { KG.sfx.tick(); sim._steps = (sim._steps || 0) + 1; if (sim._steps % 10 === 0) KG.say(sim._steps + ' steps!'); }
+      else if (ev && ev.s === 'lift') { KG.play('whoosh'); KG.say(ev.up ? (sim.L === ev.f ? 'Top floor! The jar is up here!' : 'Up we go! Floor ' + ev.f + '!') : 'Down we go! Floor ' + ev.f + '!'); }
+      else if (ev === 'turn') KG.sfx.tick();
+      else KG.play(ev);
+    }
   });
 })();
 </script>

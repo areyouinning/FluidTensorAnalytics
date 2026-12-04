@@ -57,6 +57,8 @@ range(2, 3).forEach(n => pieced.push('Round ' + n + '. Tap the die!'));
 range(0, 40).forEach(n => pieced.push('You have ' + n + ' stars!'));
 // Tower Tumble: the shapes, and a wrong pick
 whole.push('Red square!', 'Blue circle!', 'Yellow hexagon!', 'Purple star!', 'Not that one. Look at the card!');
+// Firefly Maze: the updrafts between floors
+whole.push('Up we go! Floor 2!', 'Top floor! The jar is up here!', 'Down we go! Floor 1!', 'Down we go! Floor 2!');
 // Splash Shot: one line as each way of throwing begins
 whole.push('Tap a critter to throw your water balloon!', 'Slingshot time! Pull back, aim, and let go!', 'Bow and arrow! Pull the string back and let go!', 'Darts! Hit the middle for three points!');
 // Rocket Rings: Gus the plus and Linus the minus ask; a hit says the answer, a miss says the sum
