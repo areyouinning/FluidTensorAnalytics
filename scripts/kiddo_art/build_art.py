@@ -839,6 +839,72 @@ def bake_ao(P, N, I, samples=24, dist=0.6):
     return ao
 
 
+def die():
+    o = [box((0, 0, 0.5), (1, 1, 1), WHITE, 0.16)]
+    pips = {1: [(0, 0)], 2: [(-1, -1), (1, 1)], 3: [(-1, -1), (0, 0), (1, 1)], 4: [(-1, -1), (1, -1), (-1, 1), (1, 1)],
+            5: [(-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)], 6: [(-1, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (1, 1)]}
+    # faces: 1 front (-y), 6 back (+y), 2 top (+z), 5 bottom, 3 right (+x), 4 left; opposite faces sum to 7
+    faces = {1: ((0, -1, 0), (1, 0, 0), (0, 0, 1)), 6: ((0, 1, 0), (1, 0, 0), (0, 0, 1)), 2: ((0, 0, 1), (1, 0, 0), (0, 1, 0)),
+             5: ((0, 0, -1), (1, 0, 0), (0, 1, 0)), 3: ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 4: ((-1, 0, 0), (0, 1, 0), (0, 0, 1))}
+    for n, (nv, u, v) in faces.items():
+        for a, b in pips[n]:
+            p = Vector((0, 0, 0.5)) + Vector(nv) * 0.47 + Vector(u) * a * 0.24 + Vector(v) * b * 0.24
+            o.append(ball(tuple(p), 0.085, RED if n == 1 else INK, (1, 1, 1), wob=0))
+    return o
+
+
+def basket():
+    c = srgb("#C98A4A")
+    bpy.ops.mesh.primitive_cone_add(radius1=0.62, radius2=0.85, depth=0.7, vertices=28, end_fill_type="NOTHING", location=(0, 0, 0.35))
+    o = bpy.context.active_object
+    so = o.modifiers.new("thick", "SOLIDIFY")
+    so.thickness = 0.07
+    wobble(o, 0.02)
+    bpy.ops.object.shade_smooth()
+    o.data.materials.append(mat(c))
+    out = [tag(o, c)]
+    for k in range(4):
+        out.append(cyl((0, 0, 0.12 + k * 0.17), 0.64 + k * 0.065, 0.05, srgb("#8A5A2B"), bevel=0.02, verts=28))
+    out.append(ball((0, 0, 0.05), 0.6, c, (1, 1, 0.12)))
+    return out
+
+
+def palm():
+    trunk = srgb("#9A6A3A")
+    o, pts = [], []
+    for k in range(7):
+        z = k * 0.55
+        o.append(ball((0.12 * k * k / 6, 0, z + 0.2), 0.22 - k * 0.012, trunk, (1, 1, 1.4), wob=0.05))
+        pts.append((0.12 * k * k / 6, 0, z))
+    top = Vector((0.85, 0, 3.6))
+    for k in range(6):
+        a = k / 6 * math.tau
+        d = Vector((math.cos(a), math.sin(a), -0.25))
+        o.append(ball(tuple(top + d * 0.75), 0.55, LEAF, (1.8, 0.55, 0.14), rot=(0, 0.35, a)))
+    o += [ball(tuple(top + Vector((math.cos(a), math.sin(a), -0.6)) * 0.22), 0.13, BROWN) for a in (0.5, 2.6, 4.4)]
+    return o
+
+
+MODELS.update({
+    "pip": lambda: hedgehog(0), "bugdizzy": lambda: beetle(BLUE, True, 0), "acorn": acorn,
+    "jar": jar, "drop": drop, "frog": frog, "waterballoon": water_balloon, "die": die, "basket": basket, "palm": palm,
+    "firefly0": lambda: firefly(0), "firefly1": lambda: firefly(1),
+})
+for _i, _c in enumerate((HOTPINK, PURPLE, ORANGE, BLUE)):
+    MODELS["bug%d" % _i] = (lambda c: lambda: beetle(c, False, 0))(_c)
+for _i, _c in enumerate((srgb("#E8344E"), srgb("#4D5BFF"), srgb("#B03AE0"))):
+    MODELS["berry%d" % _i] = (lambda c: lambda: berry(c))(_c)
+for _i in range(3):
+    MODELS["hedge%d" % _i] = (lambda s: lambda: hedge(s))(_i)
+for _i in range(2):
+    MODELS["moss%d" % _i] = (lambda s: lambda: hedge(10 + s, srgb("#2E8F5A"), True))(_i)
+for _i in range(4):
+    MODELS["critter%d" % _i] = (lambda k: lambda: balloon_critter(k))(_i)
+    MODELS["pal%d" % _i] = (lambda k: lambda: critter(k))(_i)
+    MODELS["fruit%d" % _i] = (lambda k: lambda: fruit(k))(_i)
+for _i, _c in enumerate((HOTPINK, BLUE, GOLD, GREEN)):
+    MODELS["balloon%d" % _i] = (lambda c: lambda: party_balloon(c))(_c)
+
 DIGITS = ["glyph_" + c for c in "0123456789"]
 LETTERS = ["glyph_" + c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
 PACKS = {   # one file per game, so a page fetches only its own clay
@@ -846,6 +912,10 @@ PACKS = {   # one file per game, so a page fetches only its own clay
     "race": ["kart0", "kart1", "kart2", "kart3", "star", "tree", "lolly"] + DIGITS,
     "rocket": ["rocket", "flame", "ring", "star", "puff"] + DIGITS,
     "tower": ["block_square", "block_circle", "block_triangle", "star", "pom"] + DIGITS,
+    "berry": ["pip", "bug0", "bug1", "bug2", "bug3", "bugdizzy", "berry0", "berry1", "berry2", "acorn", "hedge0", "hedge1", "hedge2", "star"],
+    "maze": ["firefly0", "firefly1", "jar", "drop", "moss0", "moss1", "star"] + DIGITS,
+    "splash": ["critter0", "critter1", "critter2", "critter3", "frog", "waterballoon", "star", "glyph_C", "glyph_B", "glyph_F"],
+    "party": ["pal0", "pal1", "pal2", "pal3", "fruit0", "fruit1", "fruit2", "fruit3", "balloon0", "balloon1", "balloon2", "balloon3", "star", "die", "basket", "palm"] + DIGITS,
     "harbor": ["tug", "raft", "dock", "rock", "lily", "buoy", "star"] + ["animal_" + a for a in ("duck", "pig", "cat", "frog", "bunny", "mouse")] + LETTERS,
 }
 

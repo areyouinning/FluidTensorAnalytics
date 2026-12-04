@@ -15,7 +15,25 @@
     trs: function (x, y, z, yaw, sx, sy, sz) { var c = Math.cos(yaw || 0), s = Math.sin(yaw || 0); sx = sx == null ? 1 : sx; sy = sy == null ? sx : sy; sz = sz == null ? sx : sz;
       return [c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, x, y, z, 1]; },
     rotX: function (a) { var c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]; },
-    rotZ: function (a) { var c = Math.cos(a), s = Math.sin(a); return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; }
+    rotZ: function (a) { var c = Math.cos(a), s = Math.sin(a); return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; },
+    inv: function (m) { var a = m, o = new Array(16), i;
+      o[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] + a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
+      o[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] - a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
+      o[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] + a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
+      o[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] - a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
+      o[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] - a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
+      o[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] + a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
+      o[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] - a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
+      o[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] + a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
+      o[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] + a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
+      o[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] - a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
+      o[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] + a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
+      o[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] - a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
+      o[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] - a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
+      o[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] + a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
+      o[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] - a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
+      o[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] + a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
+      var det = a[0] * o[0] + a[1] * o[4] + a[2] * o[8] + a[3] * o[12]; det = det ? 1 / det : 0; for (i = 0; i < 16; i++) o[i] *= det; return o; }
   };
   function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -86,7 +104,7 @@
     'uniform mat4 uPV, uM; uniform float uHull; out vec3 vN, vW, vO; out vec4 vC;\n' +
     'void main(){ vec3 p = aP + aN * uHull; vec4 w = uM * vec4(p,1.); vW = w.xyz; vO = aP; vN = mat3(uM) * aN; vC = aC; gl_Position = uPV * w; }';
   var FS = '#version 300 es\nprecision highp float; in vec3 vN, vW, vO; in vec4 vC; out vec4 o;\n' +
-    'uniform vec3 uL, uEye, uFog, uTint, uInk; uniform vec2 uFogR; uniform float uUnlit, uAlpha, uHullOn, uClay, uBaked;\n' +
+    'uniform vec3 uL, uEye, uFog, uTint, uInk; uniform vec2 uFogR; uniform vec4 uLamp; uniform float uUnlit, uAlpha, uHullOn, uClay, uBaked, uGlow;\n' +
     'float h3(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }\n' +
     'float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);\n' +
     ' return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),\n' +
@@ -101,12 +119,13 @@
     '  vec3 H = normalize(uL+V); float spec = smoothstep(.93,.97,dot(n,H))*.18*uClay/(uClay+.001);\n' +
     '  float hemi = .5+.5*n.y; c = c*(.46 + .2*hemi + band) + rim*vec3(1.,.97,.9) + spec; }\n' +
     ' else if(emit>.5) c = c*1.15;\n' +
+    ' if(uLamp.w>0. && uGlow<.5){ float dl = distance(vW, uLamp.xyz); c *= mix(.06, 1., smoothstep(uLamp.w, uLamp.w*.3, dl)); }\n' +
     ' float f = clamp((distance(uEye,vW)-uFogR.x)/(uFogR.y-uFogR.x),0.,1.); c = mix(c,uFog,f*f);\n' +
     ' o = vec4(c, uAlpha); }';
   KG.GL = function (gl) {
     function sh(t, s) { var x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(x); return x; }
     var prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
-    var U = {}; ['uPV', 'uM', 'uHull', 'uL', 'uEye', 'uFog', 'uTint', 'uInk', 'uFogR', 'uUnlit', 'uAlpha', 'uHullOn', 'uClay', 'uBaked'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    var U = {}; ['uPV', 'uM', 'uHull', 'uL', 'uEye', 'uFog', 'uTint', 'uInk', 'uFogR', 'uUnlit', 'uAlpha', 'uHullOn', 'uClay', 'uBaked', 'uLamp', 'uGlow'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
     function drawG(g) { if (g.idx) gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, g.first * 2); else gl.drawArrays(gl.TRIANGLES, 0, g.n); }
     var R = {
       Mesh: Mesh,
@@ -138,12 +157,13 @@
         var pv = M4.mul(M4.persp(o.fov || 1, o.w / o.h, 0.1, o.far || 400), M4.look(o.eye, o.at, [0, 1, 0]));
         gl.uniformMatrix4fv(U.uPV, false, pv); gl.uniform3fv(U.uEye, o.eye); gl.uniform3fv(U.uL, norm(o.light || [0.4, 0.8, 0.3]));
         var f = o.fog || s; gl.uniform3fv(U.uFog, f); gl.uniform2fv(U.uFogR, o.fogR || [40, 160]); gl.uniform3fv(U.uInk, o.ink || [0.06, 0.1, 0.17]);
-        R.pv = pv;
+        gl.uniform4fv(U.uLamp, o.lamp || [0, 0, 0, 0]);
+        R.pv = pv; R.ipv = null; R.vw = o.w; R.vh = o.h;
       },
       draw: function (g, m, opt) {
         opt = opt || {};
         gl.uniformMatrix4fv(U.uM, false, m); gl.uniform3fv(U.uTint, opt.tint || [1, 1, 1]); gl.uniform1f(U.uUnlit, opt.unlit ? 1 : 0);
-        gl.uniform1f(U.uAlpha, opt.alpha == null ? 1 : opt.alpha); gl.uniform1f(U.uClay, opt.clay == null ? (g.idx ? 9 : 0) : opt.clay); gl.uniform1f(U.uBaked, g.idx ? 1 : 0);
+        gl.uniform1f(U.uAlpha, opt.alpha == null ? 1 : opt.alpha); gl.uniform1f(U.uClay, opt.clay == null ? (g.idx ? 9 : 0) : opt.clay); gl.uniform1f(U.uBaked, g.idx ? 1 : 0); gl.uniform1f(U.uGlow, opt.glow ? 1 : 0);
         if (opt.alpha != null && opt.alpha < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
         gl.bindVertexArray(g.vao); if (opt.noCull) gl.disable(gl.CULL_FACE);
         gl.uniform1f(U.uHullOn, 0); gl.uniform1f(U.uHull, 0); gl.cullFace(gl.BACK); drawG(g);
@@ -156,6 +176,17 @@
     var shadow = new Mesh(); for (var i = 0; i < 24; i++) { var a = i / 24 * Math.PI * 2, b = (i + 1) / 24 * Math.PI * 2; shadow.tri([0, 0, 0], [Math.cos(b), 0, Math.sin(b)], [Math.cos(a), 0, Math.sin(a)], [0, 0, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]); }
     R.shadow = R.upload(shadow);
     R.sphere = R.upload(new Mesh().sphere(1, [1, 1, 1]));
+    /* screen <-> world. px, py in canvas pixels (CSS px x dpr / view scale handled by caller via fractions). */
+    R.ray = function (fx, fy) { /* fx, fy in 0..1 across the canvas */
+      if (!R.ipv) R.ipv = M4.inv(R.pv);
+      var nx = fx * 2 - 1, ny = 1 - fy * 2, m = R.ipv;
+      function un(z) { var x = m[0] * nx + m[4] * ny + m[8] * z + m[12], y = m[1] * nx + m[5] * ny + m[9] * z + m[13], zz = m[2] * nx + m[6] * ny + m[10] * z + m[14], w = m[3] * nx + m[7] * ny + m[11] * z + m[15]; return [x / w, y / w, zz / w]; }
+      var a = un(-1), b = un(1); return { o: a, d: norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]) };
+    };
+    R.onPlaneZ = function (fx, fy, z0) { var r = R.ray(fx, fy), t = (z0 - r.o[2]) / (r.d[2] || 1e-9); return [r.o[0] + r.d[0] * t, r.o[1] + r.d[1] * t]; };
+    R.onPlaneY = function (fx, fy, y0) { var r = R.ray(fx, fy), t = (y0 - r.o[1]) / (r.d[1] || 1e-9); return [r.o[0] + r.d[0] * t, r.o[2] + r.d[2] * t]; };
+    R.project = function (p) { var m = R.pv, x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
+      return [(x / w + 1) / 2, (1 - y / w) / 2, w]; };
     R.blob = function (x, y, z, r, a) { R.draw(R.shadow, M4.trs(x, y + 0.03, z, 0, r, 1, r), { unlit: true, alpha: a == null ? 0.28 : a, tint: [1, 1, 1] }); };
     return R;
   };

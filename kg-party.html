@@ -172,6 +172,7 @@
 })();
 </script>
 <script src="/kg-kit.js"></script>
+<script src="/kg-gl.js"></script>
 <script>
 /* Party Island, the pictures */
 (function () {
@@ -196,81 +197,6 @@
   }
   function star(c, x, y, r, rot) { if (FRONT.ready) { KG.sprite(c, FRONT, 'star', x, y, r * 2.1, { rot: Math.sin(rot) * 0.3 }); return; } c.beginPath(); for (var k = 0; k < 10; k++) { var a = rot + k / 10 * TAU - Math.PI / 2, rr = k % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); c.fillStyle = '#FFC21A'; c.fill(); c.strokeStyle = '#E08A00'; c.lineWidth = r * 0.12; c.stroke(); }
   function spacePos(i, n) { var a = i / n * TAU - Math.PI / 2; return { x: 500 + Math.cos(a) * 380, y: 320 + Math.sin(a) * 205 }; }
-  function sea(c, t) {
-    var g = c.createLinearGradient(0, -200, 0, 800); g.addColorStop(0, '#5ED3F3'); g.addColorStop(1, '#1D7FD1'); c.fillStyle = g; c.fillRect(-600, -300, 2200, 1300);
-    c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 4; for (var k = 0; k < 14; k++) { var y = -120 + k * 60; c.beginPath(); for (var x = -600; x <= 1600; x += 40) { var yy = y + Math.sin(x * 0.02 + t + k) * 6; if (x === -600) c.moveTo(x, yy); else c.lineTo(x, yy); } c.stroke(); }
-  }
-  function board(c, sim, t) {
-    sea(c, t);
-    c.fillStyle = '#F6DFA4'; c.beginPath(); c.ellipse(500, 330, 470, 270, 0, 0, TAU); c.fill();
-    c.fillStyle = '#5BC96B'; c.beginPath(); c.ellipse(500, 320, 300, 150, 0, 0, TAU); c.fill();
-    c.fillStyle = '#4AB35A'; c.beginPath(); c.ellipse(470, 300, 140, 70, 0, 0, TAU); c.fill();
-    [[390, 290], [620, 340], [520, 250]].forEach(function (p, k) { c.strokeStyle = '#8A5A2B'; c.lineWidth = 12; c.beginPath(); c.moveTo(p[0], p[1] + 50); c.quadraticCurveTo(p[0] + 10, p[1] + 20, p[0], p[1]); c.stroke();
-      for (var j = 0; j < 5; j++) { var a = j / 5 * TAU + Math.sin(t + k) * 0.1; c.fillStyle = '#1E9E5A'; c.beginPath(); c.ellipse(p[0] + Math.cos(a) * 30, p[1] + Math.sin(a) * 12, 34, 10, a, 0, TAU); c.fill(); } });
-    var n = sim.BOARD.length;
-    for (var i = 0; i < n; i++) { var p = spacePos(i, n), q = spacePos((i + 1) % n, n); c.strokeStyle = 'rgba(138,90,43,.5)'; c.lineWidth = 10; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); }
-    for (i = 0; i < n; i++) { var s = sim.BOARD[i], P = spacePos(i, n), col = s === 's' ? '#FFC21A' : s === 'r' ? '#F0442E' : s === 'z' ? '#8B5CF6' : '#2F7BFF';
-      c.fillStyle = 'rgba(14,27,43,.25)'; c.beginPath(); c.ellipse(P.x, P.y + 8, 36, 22, 0, 0, TAU); c.fill();
-      c.fillStyle = col; c.beginPath(); c.ellipse(P.x, P.y, 36, 22, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(P.x - 8, P.y - 7, 18, 7, 0, 0, TAU); c.fill();
-      if (s === 's') star(c, P.x, P.y - 2, 13, t);
-      if (s === 'r') { c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); c.moveTo(P.x - 8, P.y - 6); c.lineTo(P.x + 8, P.y + 6); c.moveTo(P.x + 8, P.y - 6); c.lineTo(P.x - 8, P.y + 6); c.stroke(); }
-      if (s === 'z') { c.fillStyle = '#fff'; c.beginPath(); c.moveTo(P.x - 12, P.y - 8); c.lineTo(P.x + 2, P.y); c.lineTo(P.x - 12, P.y + 8); c.moveTo(P.x, P.y - 8); c.lineTo(P.x + 14, P.y); c.lineTo(P.x, P.y + 8); c.fill(); }
-      if (i === 0) { c.fillStyle = '#fff'; c.font = '600 18px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.fillText('GO', P.x, P.y + 6); }
-    }
-    /* tokens: players on one space stand side by side */
-    var drawOrder = [1, 2, 3, 0];
-    drawOrder.forEach(function (pi) { var pl = sim.players[pi], P = spacePos(pl.pos, n), same = sim.players.filter(function (o) { return o.pos === pl.pos; }), k = same.indexOf(pl);
-      var x = P.x + (k - (same.length - 1) / 2) * 30, y = P.y - 26 - Math.sin(pl.hop * Math.PI) * 30, r = pi === 0 ? 30 : 26;
-      if (sim.turn === pi && sim.phase !== 'result' && sim.phase !== 'intro') { c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(x, P.y + 4, 30, 14, 0, 0, TAU); c.fill(); }
-      face(c, x, y, r, pi, t); });
-    /* the die */
-    if (sim.phase === 'roll' || sim.phase === 'rolled' || sim.phase === 'move') {
-      var shake = sim.phase === 'roll' ? Math.sin(t * 8) * 0.12 : 0, dv = sim.phase === 'roll' ? 1 + (Math.floor(t * 12) % 6) : sim.dice, dx = 500, dy = 300;
-      if (sim.phase === 'roll' && sim.turn === 0) { var pr = 1 + 0.08 * Math.sin(t * 6); c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(dx, dy, 80 * pr, 0, TAU); c.fill(); }
-      c.save(); c.translate(dx, dy); c.rotate(shake); c.fillStyle = '#fff'; c.strokeStyle = '#0E1B2B'; c.lineWidth = 5; c.beginPath(); c.roundRect(-46, -46, 92, 92, 20); c.fill(); c.stroke();
-      var pips = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] }[dv];
-      c.fillStyle = sim.turn === 0 ? '#F0442E' : '#0E1B2B'; pips.forEach(function (q) { c.beginPath(); c.arc(q[0] * 22, q[1] * 22, 9, 0, TAU); c.fill(); }); c.restore();
-      if (sim.phase === 'roll' && sim.turn === 0) { var hy = 380 + Math.abs(Math.sin(t * 4)) * 10; c.fillStyle = '#fff'; c.beginPath(); c.moveTo(dx, hy); c.lineTo(dx - 16, hy + 26); c.lineTo(dx + 16, hy + 26); c.fill(); }
-    }
-    if (sim.phase === 'landed' && sim.last) { var lp = sim.players[sim.turn], P2 = spacePos(lp.pos, n), up = sim.timer * 60;
-      c.globalAlpha = Math.max(0, 1 - sim.timer); if (sim.last === 's') star(c, P2.x, P2.y - 80 - up, 22, t * 3);
-      if (sim.last === 'r') { c.fillStyle = '#F0442E'; c.font = '600 40px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.fillText('-1', P2.x, P2.y - 70 - up); } c.globalAlpha = 1; }
-  }
-  var FRUIT = ['#E8344E', '#FFB020', '#8B3FD6', '#2DB866'];
-  function miniDraw(c, sim, t) {
-    var m = sim.mini;
-    if (m.kind === 'catch') {
-      var g = c.createLinearGradient(0, 0, 0, 600); g.addColorStop(0, '#FFE2A8'); g.addColorStop(1, '#FFB4A2'); c.fillStyle = g; c.fillRect(-600, -300, 2200, 1300);
-      c.fillStyle = '#5BC96B'; c.fillRect(-600, 540, 2200, 400);
-      [120, 380, 640, 880].forEach(function (x, k) { c.fillStyle = '#8A5A2B'; c.fillRect(x - 10, 60, 20, 480); c.fillStyle = '#2DB866'; c.beginPath(); c.arc(x, 60, 90, 0, TAU); c.fill(); c.fillStyle = '#3DD17A'; c.beginPath(); c.arc(x - 30, 40, 50, 0, TAU); c.fill(); });
-      m.fruit.forEach(function (f) { if (FRONT.ready) { KG.sprite(c, FRONT, 'fruit' + f.k, f.x, f.y + 26, 86, { rot: Math.sin(f.spin) * 0.3 }); return; } c.save(); c.translate(f.x, f.y); c.rotate(Math.sin(f.spin) * 0.3); c.fillStyle = FRUIT[f.k]; c.beginPath(); c.arc(0, 0, 24, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(-8, -8, 7, 0, TAU); c.fill(); c.fillStyle = '#1E9E5A'; c.beginPath(); c.ellipse(6, -24, 10, 5, -0.5, 0, TAU); c.fill(); c.restore(); });
-      c.fillStyle = '#C98A4A'; c.beginPath(); c.moveTo(m.bx - m.bw / 2, 500); c.lineTo(m.bx + m.bw / 2, 500); c.lineTo(m.bx + m.bw / 2 - 20, 560); c.lineTo(m.bx - m.bw / 2 + 20, 560); c.closePath(); c.fill();
-      c.strokeStyle = '#8A5A2B'; c.lineWidth = 4; for (var k = 0; k < 5; k++) { c.beginPath(); c.moveTo(m.bx - m.bw / 2 + 10, 510 + k * 11); c.lineTo(m.bx + m.bw / 2 - 10, 510 + k * 11); c.stroke(); }
-      face(c, m.bx, 476, 26, 0, t);
-    }
-    if (m.kind === 'pop') {
-      var g2 = c.createLinearGradient(0, 0, 0, 600); g2.addColorStop(0, '#7FD0FF'); g2.addColorStop(1, '#D8F1FF'); c.fillStyle = g2; c.fillRect(-600, -300, 2200, 1300);
-      [[150, 120], [700, 80], [450, 200]].forEach(function (cl) { c.fillStyle = 'rgba(255,255,255,.85)'; [0, 40, 80].forEach(function (o, k) { c.beginPath(); c.arc(cl[0] + o, cl[1] + (k === 1 ? -20 : 0), 40, 0, TAU); c.fill(); }); });
-      m.b.forEach(function (b) { c.strokeStyle = 'rgba(14,27,43,.4)'; c.lineWidth = 2; c.beginPath(); c.moveTo(b.x, b.y + m.r); c.lineTo(b.x + Math.sin(t * 3 + b.w) * 8, b.y + m.r * 2); c.stroke();
-        if (FRONT.ready) { KG.sprite(c, FRONT, 'balloon' + b.k, b.x, b.y + m.r * 1.1, m.r / 0.44); return; }
-        var gg = c.createRadialGradient(b.x - m.r * 0.3, b.y - m.r * 0.3, 2, b.x, b.y, m.r); gg.addColorStop(0, '#fff'); gg.addColorStop(0.3, ['#FF4F9A', '#2F7BFF', '#FFC21A', '#22B45E'][b.k]); gg.addColorStop(1, ['#B3125A', '#1449B8', '#D48A00', '#137A3C'][b.k]);
-        c.fillStyle = gg; c.beginPath(); c.ellipse(b.x, b.y, m.r * 0.9, m.r, 0, 0, TAU); c.fill(); });
-      m.puffs.forEach(function (p) { var a = (m.t - p.t) / 0.5; c.globalAlpha = 1 - a; for (var k = 0; k < 8; k++) { var an = k / 8 * TAU; c.fillStyle = ['#FF4F9A', '#2F7BFF', '#FFC21A', '#22B45E'][p.k]; c.beginPath(); c.arc(p.x + Math.cos(an) * a * 70, p.y + Math.sin(an) * a * 70, 7, 0, TAU); c.fill(); } c.globalAlpha = 1; });
-    }
-    if (m.kind === 'draw') {
-      var u = m.sub, go = u.go && u.over <= 0;
-      c.fillStyle = go ? '#2B1E5C' : '#1B1440'; c.fillRect(-600, -300, 2200, 1300);
-      for (var i = 0; i < 4; i++) { var x = 160 + i * 227; face(c, x, 470, i === 0 ? 50 : 40, i, t); var tm = u.times[i];
-        if (u.over > 0 && m.flash === i) star(c, x, 380, 34, t * 4); }
-      if (go) { var pr = 1 + 0.1 * Math.sin(t * 20); star(c, 500, 220, 110 * pr, t); }
-      else if (u.over <= 0) { c.fillStyle = 'rgba(255,255,255,.25)'; c.font = '600 64px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.fillText(u.early ? 'Oops!' : 'Wait...', 500, 240); }
-      for (var j = 0; j < m.subs; j++) { c.fillStyle = j < m.n ? '#FFC21A' : 'rgba(255,255,255,.25)'; c.beginPath(); c.arc(470 + j * 30, 60, 10, 0, TAU); c.fill(); }
-    }
-    /* live score: four faces and their counts */
-    for (var p = 0; p < 4; p++) { var x2 = 70 + p * 120; c.fillStyle = 'rgba(255,248,236,.9)'; c.beginPath(); c.roundRect(x2 - 50, 8, 100, 46, 23); c.fill(); face(c, x2 - 24, 31, 15, p, t);
-      c.fillStyle = '#0E1B2B'; c.font = '600 28px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.fillText(m.score[p], x2 + 18, 41); }
-    var left = m.kind === 'draw' ? null : Math.max(0, Math.ceil(m.dur - m.t)); if (left != null) { c.fillStyle = 'rgba(255,248,236,.9)'; c.beginPath(); c.roundRect(890, 8, 100, 46, 23); c.fill(); c.fillStyle = '#0E1B2B'; c.font = '600 28px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.fillText(left, 940, 41); }
-  }
   function overlayCard(c, title, sub, t) {
     c.fillStyle = 'rgba(14,27,43,.35)'; c.fillRect(-600, -300, 2200, 1300);
     c.fillStyle = '#FFF8EC'; c.beginPath(); c.roundRect(220, 170, 560, 260, 40); c.fill();
@@ -283,31 +209,141 @@
       face(c, x, 400 - h - 40, pi === 0 ? 36 : 30, pi, t);
       for (var s = 0; s < [3, 2, 1, 0][k]; s++) star(c, x - 30 + s * 30, 400 - h + 30, 12, t); });
   }
-  function draw(c, sim, view) {
-    var t = view.t, dpr = view.dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0); layout(view);
-    c.save(); c.translate(L.ox, L.oy); c.scale(L.s, L.s);
-    if (sim.phase === 'mini' || sim.phase === 'result') miniDraw(c, sim, t); else board(c, sim, t);
-    if (sim.phase === 'intro') { overlayCard(c, MININAME[sim.mini.kind], MINIHOW[sim.mini.kind], t); }
+  /* ---------- the 3D world. Board space (x, y) is world ((x - 500) / 40, 0, (y - 320) / 40); the
+     mini-games happen on a vertical plane at z = 0 with world (x, y) = ((x - 500) / 50, (base - y) / 50). */
+  var M4 = KG.M4, R = null, clay = {}, mesh = {}, cam = null, booms = [], hopN = 0, lastPos = -1, lastTurn = -1, BASE = { catch: 560, pop: 600, draw: 560 };
+  var PADC = { s: [1, 0.76, 0.1], r: [0.94, 0.27, 0.18], z: [0.55, 0.36, 0.96], b: [0.18, 0.48, 1] }, BAL = [[1, 0.31, 0.6], [0.18, 0.48, 1], [1, 0.76, 0.1], [0.13, 0.7, 0.37]];
+  function SP(i, n) { var p = spacePos(i, n); return [(p.x - 500) / 40, (p.y - 320) / 40]; }
+  function backdrop(top, mid, bot) { var m = new R.Mesh(); m.surf(function (u, v) { return [[(u - 0.5) * 260, v * 90 - 12, -60], [0, 0, 1]]; }, 1, 16, function (p) { var k = KG.clamp((p[1] + 12) / 90, 0, 1); var a = k < 0.3 ? bot : mid, b = k < 0.3 ? mid : top, u = k < 0.3 ? k / 0.3 : (k - 0.3) / 0.7; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; }); return R.upload(m); }
+  function build(gl) {
+    R = KG.GL(gl); R.loadPack('/kg-art/party').then(function (m) { clay = m; }).catch(function () {});
+    var M = R.Mesh, isl = new M();
+    isl.cyl(1, 0.92, 0.6, [0.96, 0.87, 0.64], M4.trs(0, -0.6, 0, 0, 12, 1, 7.2), 40);
+    isl.sphere(1, [0.36, 0.79, 0.42], M4.trs(0, -0.25, -0.2, 0, 7.4, 0.9, 3.9), 28, 12);
+    mesh.island = R.upload(isl);
+    var sea = new M(); sea.box(400, 0.4, 400, [0.18, 0.55, 0.85], M4.trs(0, -0.75, 0)); mesh.sea = R.upload(sea);
+    var pad = new M(); pad.cyl(0.95, 0.95, 0.22, [1, 1, 1], null, 24); mesh.pad = R.upload(pad);
+    var ring = new M(); ring.cyl(1.25, 1.25, 0.05, [1, 1, 1], null, 28); mesh.ring = R.upload(ring);
+    var bx = new M(); bx.box(1, 1, 1, [1, 1, 1]); mesh.box = R.upload(bx);
+    var cone = new M(); cone.cyl(0.32, 0, 0.5, [1, 1, 1], null, 12); mesh.cone = R.upload(cone);
+    var ball = new M(); ball.sphere(1, [1, 1, 1], null, 12, 8); mesh.ball = R.upload(ball);
+    var cl = new M(); [[0, 0, 0, 1], [0.9, -0.1, 0.2, 0.75], [-0.9, -0.15, 0, 0.7], [0.3, 0.4, 0, 0.7]].forEach(function (q) { cl.sphere(q[3], [1, 1, 1], M4.trs(q[0], q[1], q[2]), 12, 8); }); mesh.cloud = R.upload(cl);
+    var str = new M(); str.box(0.035, 1, 0.035, [1, 1, 1], M4.trs(0, -0.5, 0)); mesh.str = R.upload(str);
+    var stage = new M(); stage.box(22, 0.6, 4, [0.55, 0.36, 0.25], M4.trs(0, -0.3, 0)); stage.box(22, 0.08, 4, [0.85, 0.65, 0.4], M4.trs(0, 0.02, 0)); mesh.stage = R.upload(stage);
+    var grass = new M(); grass.box(300, 0.4, 40, [0.33, 0.66, 0.36], M4.trs(0, -0.2, -6)); mesh.grass = R.upload(grass);
+    mesh.skyCatch = backdrop([1, 0.85, 0.66], [1, 0.75, 0.66], [1, 0.7, 0.64]);
+    mesh.skyPop = backdrop([0.5, 0.8, 1], [0.66, 0.87, 1], [0.85, 0.95, 1]);
+    mesh.skyDraw = backdrop([0.08, 0.06, 0.25], [0.17, 0.12, 0.36], [0.24, 0.16, 0.4]);
+  }
+  function dieRot(v) { return [M4.id(), M4.rotX(Math.PI / 2), M4.trs(0, 0, 0, -Math.PI / 2), M4.trs(0, 0, 0, Math.PI / 2), M4.rotX(-Math.PI / 2), M4.trs(0, 0, 0, Math.PI)][v - 1]; }
+  function fit(asp, half, min) { return Math.max(min, half / (Math.tan(0.45) * asp)); }
+  function moveCam(want, at, k) { if (!cam) cam = { e: want.slice(), a: at.slice() }; for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * k; cam.a[i] += (at[i] - cam.a[i]) * k; } }
+  function board3d(sim, view, t) {
+    var n = sim.BOARD.length, asp = view.w / view.h, D = fit(asp, 13, 15), P = sim.players[sim.turn] || sim.players[0], sp = SP(P.pos, n);
+    var lean = sim.phase === 'move' || sim.phase === 'landed' ? 0.25 : 0;
+    moveCam([sp[0] * lean, D * 0.78, D * 0.68 + sp[1] * lean], [sp[0] * lean, 0, 0.9 + sp[1] * lean], 0.06);
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.5, 0.82, 1], fog: [0.62, 0.86, 1], fogR: [40, 110], light: [0.4, 0.9, 0.5] });
+    R.draw(mesh.sea, M4.trs(0, Math.sin(t) * 0.05, 0), { clay: 0.8 });
+    R.draw(mesh.island, M4.id(), { clay: 3, outline: 0 });
+    [[-11.3, 0.6, 0.2, 0.8, -0.2], [11.3, -0.4, 2.4, 0.8, -0.2], [-2.8, -2.3, 4.2, 0.5, 0.35]].forEach(function (p) { if (clay.palm) R.draw(clay.palm, M4.trs(p[0], p[4], p[1], p[2] + Math.sin(t + p[2]) * 0.05, p[3]), { outline: 0.03 }); });
+    for (var i = 0; i < n; i++) { var s = sim.BOARD[i], q = SP(i, n);
+      R.draw(mesh.pad, M4.trs(q[0], -0.05, q[1], 0, 1, 1, 0.75), { tint: PADC[s], outline: 0.03, clay: 6 });
+      if (s === 's') R.draw(clay.star || mesh.ball, M4.trs(q[0], 0.6 + Math.sin(t * 2 + i) * 0.08, q[1], Math.sin(t * 1.5 + i) * 0.6, clay.star ? 1.4 : 0.25), { outline: 0.02 });
+      if (s === 'r') [0.8, -0.8].forEach(function (a) { R.draw(mesh.box, M4.trs(q[0], 0.22, q[1], a, 1.1, 0.08, 0.2), { tint: [1, 1, 1] }); });
+      if (s === 'z') [-0.2, 0.25].forEach(function (o) { R.draw(mesh.cone, M4.mul(M4.trs(q[0] + o, 0.24, q[1], 0), M4.rotZ(-Math.PI / 2)), { tint: [1, 1, 1] }); });
+    }
+    /* count the hops, in clay, over whoever is moving */
+    if (sim.turn !== lastTurn || sim.phase === 'roll') { hopN = 0; lastTurn = sim.turn; lastPos = P.pos; }
+    if ((sim.phase === 'move' || sim.phase === 'landed') && P.pos !== lastPos) { hopN++; lastPos = P.pos; }
+    [1, 2, 3, 0].forEach(function (pi) { var pl = sim.players[pi], q = SP(pl.pos, n), same = sim.players.filter(function (o) { return o.pos === pl.pos; }), k = same.indexOf(pl);
+      var x = q[0] + (k - (same.length - 1) / 2) * 1.0, y = 0.1 + Math.sin(pl.hop * Math.PI) * 1.0, s = pi === 0 ? 1.75 : 1.45;
+      if (sim.turn === pi && sim.phase !== 'result' && sim.phase !== 'intro') R.draw(mesh.ring, M4.trs(x, 0.1, q[1], 0, 0.8), { unlit: true, alpha: 0.6 });
+      R.blob(x, 0.12, q[1], 0.45, 0.3);
+      R.draw(clay['pal' + pi] || mesh.ball, M4.trs(x, y, q[1], Math.sin(t * 2 + pi) * 0.15, clay.pal0 ? s : 0.4), { outline: 0.025, tint: clay.pal0 ? [1, 1, 1] : BAL[pi] });
+      if (pi === sim.turn && hopN > 0 && (sim.phase === 'move' || sim.phase === 'landed') && clay.glyph_1 && hopN < 10) {
+        var pop = Math.min(1, 1.5 - pl.hop); R.draw(clay['glyph_' + hopN], M4.trs(x, 2.1 + y, q[1], 0, 0.9 * pop + 0.2), { outline: 0.025, tint: [1.05, 0.85, 0.3] }); }
+    });
+    if (sim.phase === 'roll' || sim.phase === 'rolled' || sim.phase === 'move') {
+      var dm, rolling = sim.phase === 'roll';
+      if (rolling && sim.turn === 0) R.draw(mesh.ball, M4.trs(0, 1.6, 0.4, 0, 1.5 + 0.1 * Math.sin(t * 6)), { unlit: true, alpha: 0.3 });
+      dm = rolling ? M4.mul(M4.trs(0, 1.1 + Math.abs(Math.sin(t * 6)) * 0.3, 0.4, t * 3), M4.mul(M4.rotX(t * 5), M4.rotZ(t * 4))) : M4.mul(M4.mul(M4.trs(0, 1.0, 0.4), M4.rotX(-0.55)), dieRot(sim.dice));
+      if (clay.die) R.draw(clay.die, M4.mul(dm, M4.trs(0, -0.5, 0, 0, 1.5)), { outline: 0.02 });
+    }
+    if (sim.phase === 'landed' && sim.last === 's') { var lp = SP(P.pos, n); R.draw(clay.star || mesh.ball, M4.trs(lp[0], 2 + sim.timer * 2, lp[1], t * 4, 1.2 * (1 - sim.timer * 0.6)), { glow: true }); }
+  }
+  function burst(x, y, c, k) { for (var i = 0; i < k; i++) { var an = i / k * Math.PI * 2; booms.push({ x: x, y: y, vx: Math.cos(an) * 4, vy: Math.sin(an) * 4, a: 1, c: c }); } }
+  function mini3d(sim, view, t) {
+    var m = sim.mini, asp = view.w / view.h, D = fit(asp, 11, 17), B = BASE[m.kind];
+    function X(x) { return (x - 500) / 50; } function Y(y) { return (B - y) / 50; }
+    moveCam([0, 5.6, D], [0, 5.0, 0], 1);
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.5, 0.8, 1], fog: [0.9, 0.9, 1], fogR: [60, 160], far: 300, light: [0.4, 0.8, 0.6] });
+    if (m.kind === 'catch') {
+      R.draw(mesh.skyCatch, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.id(), { clay: 1.5 });
+      [-7.6, -2.4, 2.8, 7.6].forEach(function (x, k) { if (clay.palm) R.draw(clay.palm, M4.trs(x * 1.3 - 0.9, 0, -9, 0.3 + k, 2.2), { outline: 0.04 }); });
+      m.fruit.forEach(function (f) { R.draw(clay['fruit' + f.k] || mesh.ball, M4.mul(M4.trs(X(f.x), Y(f.y) - 0.8, 0, f.spin, 1.7), M4.rotZ(Math.sin(f.spin) * 0.3)), { outline: 0.02 }); R.blob(X(f.x), 0.02, 0, 0.4, 0.15); });
+      var sx = (m.bw / 50) / 1.7; R.blob(X(m.bx), 0.02, 0.3, sx * 0.9, 0.3);
+      if (clay.basket) R.draw(clay.basket, M4.trs(X(m.bx), 0, 0.3, 0, sx, 1.1, 1.1), { outline: 0.03 });
+      if (clay.pal0) R.draw(clay.pal0, M4.trs(X(m.bx), 0.35, 0.3, 0, 1.0), { outline: 0.025 });
+    }
+    if (m.kind === 'pop') {
+      R.draw(mesh.skyPop, M4.id(), { unlit: true, glow: true });
+      [[-8, 9, -10], [6, 11, -12], [1, 7, -14], [11, 6, -10]].forEach(function (c, k) { R.draw(mesh.cloud, M4.trs(c[0] + Math.sin(t * 0.2 + k) * 1.5, c[1], c[2], 0, 1.8), { tint: [1.1, 1.1, 1.15] }); });
+      m.b.forEach(function (b) { var x = X(b.x), y = Y(b.y), r = m.r / 50;
+        R.draw(mesh.str, M4.trs(x, y - r * 0.9, 0.02, 0, 1, r * 1.8, 1), { unlit: true, tint: [0.3, 0.35, 0.45] });
+        R.draw(clay['balloon' + b.k] || mesh.ball, M4.trs(x, y - r * 1.1, 0, Math.sin(t + b.w) * 0.3, clay.balloon0 ? r / 0.45 : r), { outline: 0.02, tint: clay.balloon0 ? [1, 1, 1] : BAL[b.k] }); });
+      m.puffs.forEach(function (p) { if (!p.done) { p.done = 1; burst(X(p.x), Y(p.y), BAL[p.k], 12); } });
+    }
+    if (m.kind === 'draw') {
+      var u = m.sub, go = u.go && u.over <= 0;
+      R.draw(mesh.skyDraw, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.trs(0, -0.6, 0), { tint: [0.55, 0.42, 0.8], clay: 1.5 }); R.draw(mesh.stage, M4.trs(0, 0, 0), { clay: 3 });
+      for (var i = 0; i < 4; i++) { var x = X(160 + i * 227), jump = u.over > 0 && m.flash === i ? Math.abs(Math.sin(t * 10)) * 0.6 : 0;
+        R.draw(clay['pal' + i] || mesh.ball, M4.trs(x, jump, 0.5, Math.sin(t * 1.5 + i) * 0.1, (i === 0 ? 2.1 : 1.8) * (clay.pal0 ? 1 : 0.4)), { outline: 0.03, tint: i === 0 && u.early ? [1.2, 0.8, 0.8] : clay.pal0 ? [1, 1, 1] : BAL[i] });
+        if (u.over > 0 && m.flash === i) R.draw(clay.star || mesh.ball, M4.trs(x, 3.6, 0.5, t * 4, 1.4), { glow: true, outline: 0.02 }); }
+      if (go) R.draw(clay.star || mesh.ball, M4.trs(0, 7, 0, t * 2, 4.5 * (1 + 0.1 * Math.sin(t * 20))), { glow: true, outline: 0.04 });
+    }
+    booms = booms.filter(function (b) { b.a -= 0.025; b.x += b.vx / 60; b.y += b.vy / 60; b.vy -= 8 / 60; return b.a > 0; });
+    booms.forEach(function (b) { R.draw(mesh.ball, M4.trs(b.x, b.y, 0.1, 0, 0.18 * b.a + 0.04), { tint: b.c }); });
+  }
+  function draw3d(gl, sim, view) {
+    if (!R) build(gl);
+    var t = view.t;
+    if (sim.mini && (sim.phase === 'mini' || sim.phase === 'intro' || sim.phase === 'result')) mini3d(sim, view, t); else { if (sim.phase === 'roll' && cam && cam.mini) cam = null; board3d(sim, view, t); }
+    if (sim.phase === 'mini') cam.mini = true;
+  }
+  /* the words and cards, on the 2D layer over the world */
+  function overlay2d(c, sim, view) {
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    c.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); layout(view); c.save(); c.translate(L.ox, L.oy); c.scale(L.s, L.s);
+    var t = view.t, font = getComputedStyle(document.body).fontFamily;
+    if (sim.phase === 'mini' || sim.phase === 'result') { var m = sim.mini;
+      for (var p = 0; p < 4; p++) { var x2 = 70 + p * 120; c.fillStyle = 'rgba(255,248,236,.9)'; c.beginPath(); c.roundRect(x2 - 50, 8, 100, 46, 23); c.fill(); face(c, x2 - 24, 31, 15, p, t);
+        c.fillStyle = '#0E1B2B'; c.font = '600 28px ' + font; c.textAlign = 'center'; c.fillText(m.score[p], x2 + 18, 41); }
+      var left = m.kind === 'draw' ? null : Math.max(0, Math.ceil(m.dur - m.t)); if (left != null) { c.fillStyle = 'rgba(255,248,236,.9)'; c.beginPath(); c.roundRect(890, 8, 100, 46, 23); c.fill(); c.fillStyle = '#0E1B2B'; c.font = '600 28px ' + font; c.textAlign = 'center'; c.fillText(left, 940, 41); }
+      if (m.kind === 'draw') { var u = m.sub;
+        if (!(u.go && u.over <= 0) && u.over <= 0) { c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '600 64px ' + font; c.textAlign = 'center'; c.fillText(u.early ? 'Oops!' : 'Wait...', 500, 200); }
+        for (var j = 0; j < m.subs; j++) { c.fillStyle = j < m.n ? '#FFC21A' : 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(470 + j * 30, 80, 10, 0, Math.PI * 2); c.fill(); } }
+    }
+    if (sim.phase === 'landed' && sim.last === 'r') { c.globalAlpha = Math.max(0, 1 - sim.timer); c.fillStyle = '#F0442E'; c.font = '600 54px ' + font; c.textAlign = 'center'; c.fillText('-1', 500, 200 - sim.timer * 60); c.globalAlpha = 1; }
+    if (sim.phase === 'intro') overlayCard(c, MININAME[sim.mini.kind], MINIHOW[sim.mini.kind], t);
     if (sim.phase === 'result') result(c, sim, t);
     c.restore();
-  }
-  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#3FB8EE"/><ellipse cx="130" cy="80" rx="118" ry="58" fill="#F6DFA4"/><ellipse cx="130" cy="78" rx="70" ry="32" fill="#5BC96B"/>' +
+  }  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#3FB8EE"/><ellipse cx="130" cy="80" rx="118" ry="58" fill="#F6DFA4"/><ellipse cx="130" cy="78" rx="70" ry="32" fill="#5BC96B"/>' +
     '<g fill="#2F7BFF"><ellipse cx="40" cy="88" rx="12" ry="7"/><ellipse cx="70" cy="122" rx="12" ry="7"/><ellipse cx="190" cy="122" rx="12" ry="7"/></g><ellipse cx="130" cy="130" rx="12" ry="7" fill="#FFC21A"/><ellipse cx="220" cy="88" rx="12" ry="7" fill="#F0442E"/><ellipse cx="60" cy="40" rx="12" ry="7" fill="#8B5CF6"/>' +
     '<rect x="108" y="48" width="44" height="44" rx="10" fill="#fff" stroke="#0E1B2B" stroke-width="3"/><circle cx="120" cy="60" r="4.5" fill="#F0442E"/><circle cx="140" cy="80" r="4.5" fill="#F0442E"/><circle cx="130" cy="70" r="4.5" fill="#F0442E"/>' +
     '<circle cx="196" cy="58" r="16" fill="#FFC21A"/><circle cx="190" cy="56" r="2.6" fill="#0E1B2B"/><circle cx="202" cy="56" r="2.6" fill="#0E1B2B"/><circle cx="70" cy="70" r="13" fill="#FF7A1A"/></svg>';
   var lastPhase = null, lastSub = null;
   var game = null;
   KG.boot({
-    id: 'party', title: 'Party Island', bg: '#1D7FD1', controls: 'tap', art: art,
+    id: 'party', title: 'Party Island', bg: '#1D7FD1', controls: 'tap', webgl: true, overlay: true, art: art,
     how: 'Roll the die, hop around the island, and win the mini-games. Most stars wins!',
     make: function (d, seed) { var s = G.make(d, seed); lastPhase = null; game = s; return s; },
-    draw: function (c, sim, view) {
-      draw(c, sim, view);
+    draw: function (gl, sim, view) {
+      draw3d(gl, sim, view); overlay2d(view.ink, sim, view);
       if (!sim.idle && sim.phase !== lastPhase) { lastPhase = sim.phase;
         if (sim.phase === 'roll' && sim.turn === 0) KG.say(sim.round === 1 ? 'Your turn! Tap the die.' : 'Round ' + sim.round + '. Tap the die!');
         if (sim.phase === 'intro') KG.say(MININAME[sim.mini.kind] + ' ' + MINIHOW[sim.mini.kind]); }
     },
-    toSim: function (px, py) { return { x: (px - L.ox) / L.s, y: (py - L.oy) / L.s }; },
+    toSim: function (px, py, view, sim) { if (!R || !R.pv || !sim || sim.phase !== 'mini') return { x: 500, y: 300 }; var q = R.onPlaneZ(px / view.w, py / view.h, 0); return { x: q[0] * 50 + 500, y: BASE[sim.mini.kind] - q[1] * 50 }; },
     hud: function (sim) { var fs = ['You', 'Fox', 'Bunny', 'Bear'];
       return sim.players.map(function (p, i) { return { svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="9" fill="' + COL[i][0] + '" stroke="' + COL[i][1] + '" stroke-width="2"/><circle cx="9" cy="12" r="1.4" fill="#0E1B2B"/><circle cx="15" cy="12" r="1.4" fill="#0E1B2B"/></svg>', text: p.stars }; }); },
     endNote: function (sim, won) { var st = sim.standing(); return won ? 'You got the most stars!' : 'You came ' + ['', '1st', '2nd', '3rd', '4th'][st] + '.'; },
@@ -315,7 +351,7 @@
   });
   /* the basket follows a finger */
   var cv = document.querySelector('canvas.kg-world');
-  function ptr(e) { if (!game || !game.mini || game.mini.kind !== 'catch') return; var r = cv.getBoundingClientRect(); game.ptr = (e.clientX - r.left - L.ox) / L.s; }
+  function ptr(e) { if (!game || !game.mini || game.mini.kind !== 'catch') return; var r = cv.getBoundingClientRect(); if (!R || !R.pv) return; game.ptr = R.onPlaneZ((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, 0)[0] * 50 + 500; }
   cv.addEventListener('pointerdown', ptr); cv.addEventListener('pointermove', function (e) { if (e.buttons || e.pointerType === 'mouse') ptr(e); });
   addEventListener('keydown', function (e) { if (game && /Arrow/.test(e.code)) game.ptr = null; });
 })();

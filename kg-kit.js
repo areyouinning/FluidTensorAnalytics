@@ -157,10 +157,12 @@
     var input = makeInput(stage, cfg.controls);
     var dial = loadDial(cfg.id), sim = null, running = false, seed = (Math.random() * 1e9) | 0;
     var view = { w: 1, h: 1, dpr: 1, t: 0, canvas: canvas, stage: stage };
+    /* cfg.overlay: a 2D canvas over a 3D world, for words, cards and sprites; taps pass through */
+    var ink = null; if (cfg.overlay) { ink = document.createElement('canvas'); ink.className = 'kg-world'; ink.style.pointerEvents = 'none'; stage.insertBefore(ink, hud); view.ink = ink.getContext('2d'); }
 
     function resize() {
       var dpr = Math.min(window.devicePixelRatio || 1, cfg.webgl ? 2 : 2.5), w = stage.clientWidth, h = stage.clientHeight;
-      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); if (ink) { ink.width = canvas.width; ink.height = canvas.height; }
       view.w = w; view.h = h; view.dpr = dpr; if (cfg.resize) cfg.resize(ctx, view);
     }
     resize(); if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else addEventListener('resize', resize);
