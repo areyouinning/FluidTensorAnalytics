@@ -55,7 +55,7 @@
     return h; }
   function onRamp(s) { s = ((s % LEN) + LEN) % LEN; return RAMPS.some(function (r) { return s > r - RAMPL && s < r; }); }
   function make(d, seed) {
-    var rng = KG.rng(seed), halfW = KG.lerp(10, 6.5, d), assist = KG.lerp(1, 0, Math.min(1, d * 1.3)), aiV = VMAX * KG.lerp(0.55, 0.99, d);
+    var rng = KG.rng(seed), halfW = KG.lerp(10, 6.5, d), assist = KG.lerp(1, 0, Math.min(1, d * 1.3)), aiV = VMAX * KG.lerp(0.5, 0.99, d);
     var karts = [];
     var grid = [[-10, -3], [-10, 3], [-17, -3], [-17, 3]];
     for (var i = 0; i < 4; i++) {
@@ -76,7 +76,9 @@
         karts.forEach(function (k) {
           if (k.done) { k.v *= 0.97; }
           if (k.loop >= 0) { /* round the loop on rails: the footprint stays put while the kart climbs the circle */
-            k.v = Math.max(k.v, 12); k.loop += k.v * dt; if (k.boost > 0) k.boost -= dt;
+            /* energy, not a fixed speed: v^2 = v_in^2 - 2 g h, h = R (1 - cos theta). Staying on at the top needs
+               v_top^2 >= g R, so entry needs v_in^2 >= 5 g R; the loop's kicker tops a slow kart up to that */
+            var hl = LOOPR * (1 - Math.cos(k.loop / LOOPR)); k.v = Math.sqrt(Math.max(k.le - 2 * GRAV * hl, GRAV * LOOPR)); k.loop += k.v * dt; if (k.boost > 0) k.boost -= dt;
             if (k.loop >= 2 * Math.PI * LOOPR) { k.loop = -1; k.y = height(k.s); k.vy = 0; }
             return; }
           var steer = 0, target = VMAX;
@@ -94,6 +96,13 @@
             steer = KG.clamp(steer + assist * KG.clamp(wrap(want2 - k.yaw) * 2, -1, 1) * (steer === 0 ? 1 : 0.5), -1, 1);
           }
           k.steer = steer;
+          /* drafting: behind another kart the air is already moving with it. Thrust balances drag c (v - u)^2,
+             so riding in a wake whose air moves at u adds u to your top speed. The wake's speed falls off
+             with distance behind and with distance to the side */
+          k.draft = 0;
+          karts.forEach(function (o) { if (o === k || o.loop >= 0 || o.air) return; var fx = Math.sin(o.yaw), fz = Math.cos(o.yaw), rx = k.x - o.x, rz = k.z - o.z, b = -(rx * fx + rz * fz), sd = rx * fz - rz * fx;
+            if (b > 1.5 && b < 25) k.draft = Math.max(k.draft, 0.18 * o.v * Math.exp(-b / 7) * Math.exp(-sd * sd / 2.5)); });
+          target += k.draft;
           var off = Math.abs(k.lat) > me.halfW;
           if (off) target *= 0.55;
           if (k.boost > 0) { k.boost -= dt; target *= 1.4; }
@@ -113,7 +122,7 @@
             else { k.y = h; k.vy = grad * k.v; k.v -= GRAV * 0.35 * grad * dt; } }
           var dl = wrapS(k.s - LOOP), lap = Math.floor(k.prog / LEN);
           if (!k.air && k.loop < 0 && dl >= 0 && dl < k.v * dt + 0.5 && k.loopLap !== lap) {
-            var lp = at(LOOP); k.loop = 0; k.loopLap = lap; k.yaw = Math.atan2(lp.tx, lp.tz); k.lb = { x: k.x, z: k.z, y: h };
+            var lp = at(LOOP); k.loop = 0; k.le = Math.max(k.v * k.v, 5.25 * GRAV * LOOPR); k.loopLap = lap; k.yaw = Math.atan2(lp.tx, lp.tz); k.lb = { x: k.x, z: k.z, y: h };
             if (!k.ai) me.events.push('whoosh'); }
           /* soft bumpers keep everyone near the road */
           var lim = me.halfW + 4;
@@ -251,6 +260,10 @@
         mm = M4.mul(M4.mul(M4.trs(k.x, k.y + bob, k.z, k.yaw), M4.rotX(-pitch)), M4.rotZ(-k.steer * 0.06));
       }
       R.draw(clay['kart' + [3, 1, 2, 0][j]] || mesh.kart[j], mm, /* Paul drives the lion */ { outline: 0.04, tint: k.boost > 0 ? [1.25, 1.2, 1.1] : [1, 1, 1] });
+      /* in a slipstream: threads of air streaming past, brighter the more the wake is carrying you */
+      if (k.draft > 0.4 && k.loop < 0) { if (!mesh.slip) { var sl = new R.Mesh(); sl.box(0.06, 0.06, 2.2, [1, 1, 1]); mesh.slip = R.upload(sl); }
+        for (var q = 0; q < 4; q++) { var ph = (t * 3 + q * 0.25) % 1, sdq = (q % 2 ? 1 : -1) * (1.1 + (q >> 1) * 0.35), fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
+          R.draw(mesh.slip, M4.trs(k.x + fz * sdq + fx * (1.5 - ph * 4), k.y + 0.6 + (q >> 1) * 0.5, k.z - fx * sdq + fz * (1.5 - ph * 4), k.yaw), { unlit: true, alpha: Math.min(0.7, k.draft / 3) * Math.sin(ph * Math.PI) }); } }
     });
   }
   function loopShift(th) { return 1.8 * Math.sin(th / 2); }

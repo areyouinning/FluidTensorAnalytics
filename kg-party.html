@@ -91,7 +91,9 @@
           var target = inp.aimX != null ? inp.aimX : S.ptr != null ? S.ptr : inp.x ? this.bx + inp.x * 1000 : this.bx;
           var dx = KG.clamp(target, 60, 940) - this.bx, mv = 950 * dt; this.bx += Math.abs(dx) < mv ? dx : Math.sign(dx) * mv;
           var me = this;
-          this.fruit = this.fruit.filter(function (f) { f.y += me.fall * dt; f.spin += dt * 3;
+          /* fruit falls from rest and gathers speed until air drag matches its weight: with drag going as v^2,
+             dv/dt = g (1 - (v / v_t)^2), and v_t is the level's fall speed */
+          this.fruit = this.fruit.filter(function (f) { f.vy = f.vy || 0; f.vy += 1500 * (1 - (f.vy / me.fall) * (f.vy / me.fall)) * dt; f.y += f.vy * dt; f.spin += dt * 3;
             if (f.y >= 520) { if (Math.abs(f.x - me.bx) < me.bw / 2 + 24) { me.score[0]++; S.events.push({ s: 'coin', k: me.score[0] }); } else S.events.push('splash');
               for (var j = 1; j < 4; j++) if (rng() < S.cpu) me.score[j]++; return false; }
             return true; });
@@ -107,7 +109,11 @@
             for (var j = 1; j < 4; j++) if (rng() < S.cpu * 0.95) this.score[j]++; }
           if (inp.tap) { var hit = null; this.b.forEach(function (b) { if (!hit && Math.hypot(b.x - inp.tap.x, b.y - inp.tap.y) < me.r + 14) hit = b; });
             if (hit) { this.b.splice(this.b.indexOf(hit), 1); this.score[0]++; this.puffs.push({ x: hit.x, y: hit.y, k: hit.k, t: this.t }); S.events.push({ s: 'pop' }); } }
-          this.b.forEach(function (b) { b.y -= me.rise * dt; b.x += Math.sin(me.t * 2 + b.w) * 20 * dt; });
+          /* balloons let go from rest rise until drag balances the lift of the gas, the same v^2 law upward. A rising
+             ball sheds vortices off alternate sides, and they push it side to side at the Strouhal rate,
+             f = 0.2 U / D (FluidTA's Vortex Shedding page): big slow balloons sway slowly, small fast ones quickly */
+          this.b.forEach(function (b) { b.vy = b.vy || 0; b.vy += 700 * (1 - (b.vy / me.rise) * (b.vy / me.rise)) * dt; b.y -= b.vy * dt;
+            b.ph = (b.ph || b.w) + 2 * Math.PI * 0.2 * b.vy / (2 * me.r) * dt; b.x += Math.sin(b.ph) * 0.15 * b.vy * dt; });
           this.b = this.b.filter(function (b) { return b.y > -80; });
           this.puffs = this.puffs.filter(function (p) { return me.t - p.t < 0.5; });
           if (this.t >= this.dur) this.done = true;

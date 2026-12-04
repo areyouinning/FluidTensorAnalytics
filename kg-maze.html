@@ -94,7 +94,7 @@
 /* Firefly Maze, the pictures: a night maze of clay hedges. Glim's lantern lights a circle around
    her (the lamp uniform in kg-gl); paths she has seen keep a faint glow; the jar always shines. */
 (function () {
-  var G = KG.games.maze, M4 = KG.M4, R = null, clay = {}, mesh = {}, built = null, cam = null, seenN = -1, trail = [], CS = 2;
+  var G = KG.games.maze, M4 = KG.M4, R = null, clay = {}, mesh = {}, built = null, cam = null, seenN = -1, trail = [], swirl = [], CS = 2;
   function W(sim, c) { var n = sim.n; return [((c % n) - (n - 1) / 2) * CS, (((c / n) | 0) - (n - 1) / 2) * CS]; }
   function build(gl, sim) {
     if (!R) { R = KG.GL(gl); R.loadPack('/kg-art/maze').then(function (m) { clay = m; }).catch(function () {}); }
@@ -139,10 +139,20 @@
     /* Glim and her trail */
     if (!trail.length || Math.hypot(trail[trail.length - 1][0] - gx, trail[trail.length - 1][1] - gz) > 0.3) trail.push([gx, gz, t]);
     trail = trail.filter(function (p) { return t - p[2] < 2.5; });
-    trail.forEach(function (p) { var k = 1 - (t - p[2]) / 2.5; R.draw(mesh.ball, M4.trs(p[0], 0.5, p[1], 0, 0.09 * k + 0.02), { unlit: true, glow: true, tint: [1, 0.9, 0.45] }); });
+    /* Glim flies like the birds on FluidTA's Strouhal page: cruising flyers beat their wings at f A / U = 0.3,
+       so the faster she goes the faster her wings beat (with a hover beat when she is still). Each half-stroke
+       sheds a swirl off one side then the other, so her glowing trail zigzags: a reverse von Karman street,
+       the wake that pushes a flyer forward instead of holding it back */
+    var gv = draw.gp ? Math.hypot(gx - draw.gp[0], gz - draw.gp[1]) * 60 : 0; draw.gp = [gx, gz];
+    draw.U = (draw.U || 0) + (Math.min(gv, 12) - (draw.U || 0)) * 0.1;
+    var fb = 5 + 0.3 * draw.U / 0.25, oldWing = draw.wing || 0; draw.wing = oldWing + fb / 60;
+    if (Math.floor(draw.wing * 2) !== Math.floor(oldWing * 2) && draw.U > 1) { var sgn = Math.floor(draw.wing * 2) % 2 ? 1 : -1, fyaw = draw.yaw || 0; swirl.push([gx + Math.cos(fyaw) * 0.25 * sgn, gz - Math.sin(fyaw) * 0.25 * sgn, t, sgn]); }
+    swirl = swirl.filter(function (p) { return t - p[2] < 1.6; });
+    swirl.forEach(function (p) { var k = 1 - (t - p[2]) / 1.6, an = (t - p[2]) * 6 * p[3]; for (var q = 0; q < 3; q++) R.draw(mesh.ball, M4.trs(p[0] + Math.cos(an + q * 2.1) * 0.18 * (1.4 - k), 0.5, p[1] + Math.sin(an + q * 2.1) * 0.18 * (1.4 - k), 0, 0.05 * k + 0.01), { unlit: true, glow: true, tint: [1, 0.9, 0.45] }); });
+    trail.forEach(function (p) { var k = 1 - (t - p[2]) / 2.5; R.draw(mesh.ball, M4.trs(p[0], 0.5, p[1], 0, 0.06 * k + 0.015), { unlit: true, glow: true, tint: [1, 0.9, 0.45], alpha: 0.6 }); });
     var mk = sim.pos !== sim.from ? sim.pos - sim.from : 0, yaw = mk === 1 ? Math.PI / 2 : mk === -1 ? -Math.PI / 2 : mk > 1 ? 0 : mk < -1 ? Math.PI : (draw.yaw || 0); draw.yaw = yaw;
     R.draw(mesh.ball, M4.trs(gx, 0.7, gz, 0, 0.9), { unlit: true, glow: true, alpha: 0.18, tint: [1, 0.95, 0.5] });
-    R.draw(clay['firefly' + (Math.floor(t * 14) % 2)] || mesh.ball, M4.trs(gx, 0.35 + Math.sin(t * 6) * 0.08, gz, yaw, clay.firefly0 ? 1.5 : 0.35), { glow: true, outline: 0.02 });
+    R.draw(clay['firefly' + (Math.floor((draw.wing || 0) * 2) % 2)] || mesh.ball, M4.trs(gx, 0.35 + Math.sin(t * 6) * 0.08, gz, yaw, clay.firefly0 ? 1.5 : 0.35), { glow: true, outline: 0.02 });
     lanternBar(view.ink, sim, view);
   }
   /* the lantern bar, so the time left is a picture */
