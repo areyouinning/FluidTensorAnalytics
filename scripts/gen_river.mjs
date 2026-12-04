@@ -57,6 +57,8 @@ range(2, 3).forEach(n => pieced.push('Round ' + n + '. Tap the die!'));
 range(0, 40).forEach(n => pieced.push('You have ' + n + ' stars!'));
 // Tower Tumble: the shapes, and a wrong pick
 whole.push('Red square!', 'Blue circle!', 'Yellow hexagon!', 'Purple star!', 'Not that one. Look at the card!');
+// Sky Hop: power-ups, getting hit, stages and the bonus cloud
+whole.push('A sun berry! You got big!', 'Feathers! Press jump again in the air!', 'Rainbow shine! Nothing can stop you!', 'An extra heart!', 'Ouch! You got small.', 'Stage clear!', 'Stage 2!', 'Stage 3!', 'Bonus level! Grab all the stars!');
 // Firefly Maze: the updrafts between floors
 whole.push('Up we go! Floor 2!', 'Top floor! The jar is up here!', 'Down we go! Floor 1!', 'Down we go! Floor 2!');
 // Splash Shot: one line as each way of throwing begins
