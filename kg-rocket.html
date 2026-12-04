@@ -156,12 +156,12 @@
     sim.events.forEach(function (ev) { if (ev && ev.s === 'coin') for (var q = 0; q < 16; q++) { var an = q / 16 * Math.PI * 2; booms.push({ x: sim.x, y: sim.y, z: -s - 1, vx: Math.cos(an) * 6, vy: Math.sin(an) * 6, a: 1, c: RING[q % RING.length], sz: 0.2 }); } });
     booms = booms.filter(function (b) { b.a -= 0.025; b.x += b.vx / 60; b.y += b.vy / 60; return b.a > 0; });
     booms.forEach(function (b) { R.draw(mesh.ball, M4.trs(b.x, b.y, b.z, 0, b.sz * (b.c[0] > 0.95 && b.sz > 0.3 ? 1.5 - b.a : b.a + 0.2)), { tint: b.c, unlit: b.sz > 0.3, alpha: b.sz > 0.3 ? b.a : 1 }); });
-    /* the question on the 2D layer: 3 + 2 = ?, the sign in its character's color; after a gate, the answer */
+    /* the question hangs in the sky: 3 + 2 = ?, the sign in its character's color; after a gate, the answer */
     var c = view.ink; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
     sim.events.forEach(function (ev) { if (ev && ev.g && (ev.s === 'coin' || ev.wrong)) flash = { g: ev.g, t: t, ok: ev.s === 'coin' }; });
     var show = flash && t - flash.t < 0.9 ? flash.g : sim.endT < 0 ? q : null;
     if (show) {
-      var fs = Math.round(40 * view.dpr * Math.min(1.1, view.w / 600 + 0.4)), font = getComputedStyle(document.body).fontFamily, y0 = c.canvas.height - fs * 1.4;
+      var fs = Math.round(40 * view.dpr * Math.min(1.1, view.w / 600 + 0.4)), font = getComputedStyle(document.body).fontFamily, y0 = Math.max(fs * 2.2, c.canvas.height * 0.2);   /* up in the sky, well clear of the steering controls */
       var done = show !== q, bits = [[String(show.a), '#0E1B2B'], [show.op === '+' ? '+' : '\u2212', show.op === '+' ? '#22B45E' : '#8B5CF6'], [String(show.b), '#0E1B2B'], ['=', '#0E1B2B'], [done ? String(show.n) : '?', done ? (flash.ok ? '#22B45E' : '#F0442E') : '#FF7A1A']];
       c.font = '600 ' + fs + 'px ' + font; c.textAlign = 'center'; c.textBaseline = 'middle';
       var cw = fs * 1.05, x0 = c.canvas.width / 2 - 2 * cw;

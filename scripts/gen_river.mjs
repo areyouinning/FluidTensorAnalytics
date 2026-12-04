@@ -49,14 +49,12 @@ pieced.push('1 berry left!', ...range(2, 5).map(n => n + ' berries left!'));
 // Firefly Maze: steps counted by tens
 range(1, 30).forEach(n => pieced.push(n * 10 + ' steps!'));
 // Puddle Racers: the countdown, and your place on the last lap
+whole.push('You got a zoom! Tap to use it.', 'You got a shield! Tap to use it.', 'You got a slippery puddle! Tap to drop it.', 'You got a rain cloud! Tap to send it.');
 whole.push('Go!', ...['first', 'second', 'third', 'fourth'].map(p => 'Last lap! You are in ' + p + ' place!'));
 // Party Island: turns, the mini-games, hops counted, stars
 whole.push('Your turn! Tap the die.', 'Fruit Catch! Move your basket under the fruit.', 'Balloon Pop! Tap the balloons!', 'Quick Draw! Wait for the star, then tap fast!', 'You have 1 star!');
 range(2, 3).forEach(n => pieced.push('Round ' + n + '. Tap the die!'));
 range(0, 40).forEach(n => pieced.push('You have ' + n + ' stars!'));
-// Harbor Helper: letters and animals
-const ANIMALS = ['duck', 'pig', 'cat', 'frog', 'bunny', 'mouse'];
-ANIMALS.forEach(a => { const L = a[0].toUpperCase(); whole.push('Find the animal that starts with ' + L + '!', L + ' is for ' + a + '!', "I'm a " + a + '!'); });
 // Rocket Rings: Gus the plus and Linus the minus ask; a hit says the answer, a miss says the sum
 for (let a = 0; a <= 15; a++) for (let b = 1; b <= 3; b++) {
   if (a + b <= 15) pieced.push('Gus says: ' + a + ' plus ' + b + '!', a + ' plus ' + b + ' is ' + (a + b) + '.');

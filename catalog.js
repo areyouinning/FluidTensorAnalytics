@@ -50,7 +50,6 @@ window.FTA_CATALOG = [
   { href: '/kg-party.html', shelf: 'play', topics: ['kids'], thumb: 'kgparty', title: 'Party Island', blurb: 'Roll the die around the island with three critters, win quick mini-games, collect the most stars.', fresh: true, kids: true, added: '2026-12-03T12:05' },
   { href: '/kg-rocket.html', shelf: 'play', topics: ['kids'], thumb: 'kgrocket', title: 'Rocket Rings', blurb: 'Steer a little rocket through the sky and fly through the rings in counting order.', fresh: true, kids: true, added: '2026-12-03T12:07' },
   { href: '/kg-tower.html', shelf: 'play', topics: ['kids'], thumb: 'kgtower', title: 'Tower Tumble', blurb: 'Tap to drop swinging blocks and stack a tower eight tall. Red, blue, red: what comes next?', fresh: true, kids: true, added: '2026-12-03T12:08' },
-  { href: '/kg-harbor.html', shelf: 'play', topics: ['kids'], thumb: 'kgharbor', title: 'Harbor Helper', blurb: 'Drive the tugboat to fetch the animal whose name starts with the letter on the dock.', fresh: true, kids: true, added: '2026-12-03T12:09' },
   { href: '/kiddos-games.html', shelf: 'play', topics: ['kids'], thumb: 'kghub', title: "Kiddo's Games", blurb: 'Nine games that get harder as he gets better, so he wins about four times in five.', kids: true, hidden: true, added: '2026-12-03T12:06' },
 
   { href: '/tensor-analysis.html', shelf: 'explore', topics: ['tensors'], thumb: 'tensor', title: 'What is a tensor, really?', blurb: 'Build one from three lists, then squeeze 960 numbers into 90.', added: '2026-01-09T21:47' },

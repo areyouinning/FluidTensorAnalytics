@@ -93,10 +93,10 @@
 
   /* ---------- input: keyboard, touch pads, pointer ---------- */
   function makeInput(stage, mode) {
-    var keys = {}, st = { dir: null, x: 0, y: 0, steer: 0, jump: false, tap: null, fire: false }, order = [];
+    var keys = {}, st = { dir: null, x: 0, y: 0, steer: 0, jump: false, tap: null, fire: false, press: null, pressN: 0 }, order = [];   /* press: the last direction pressed, kept after it is let go */
     var KEYMAP = { ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', ArrowUp: 'U', KeyW: 'U', ArrowDown: 'D', KeyS: 'D' };
     function dirs() { var on = {}; Object.keys(keys).forEach(function (k) { if (keys[k] && KEYMAP[k]) on[KEYMAP[k]] = 1; }); return on; }
-    function press(d, down) { var i = order.indexOf(d); if (i >= 0) order.splice(i, 1); if (down) order.push(d); }
+    function press(d, down) { var i = order.indexOf(d); if (i >= 0) order.splice(i, 1); if (down) { order.push(d); st.press = d; st.pressN++; } }
     addEventListener('keydown', function (e) {
       if (e.repeat) return;
       if (KEYMAP[e.code]) { keys[e.code] = true; press(KEYMAP[e.code], true); e.preventDefault(); }
@@ -142,7 +142,7 @@
         st.dir = order.length ? order[order.length - 1] : null;
         var kx = (on.R ? 1 : 0) - (on.L ? 1 : 0), ky = (on.D ? 1 : 0) - (on.U ? 1 : 0);
         st.x = kx || stick.x; st.y = ky || stick.y; st.steer = kx;
-        var out = { dir: st.dir, x: st.x, y: st.y, steer: st.steer, jump: st.jump, tap: st.tap, fire: st.fire };
+        var out = { dir: st.dir, x: st.x, y: st.y, steer: st.steer, jump: st.jump, tap: st.tap, fire: st.fire, press: st.press, pressN: st.pressN };
         st.tap = null; st.fire = false;
         return out;
       },

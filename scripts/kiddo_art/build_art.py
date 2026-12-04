@@ -945,7 +945,6 @@ PACKS = {   # one file per game, so a page fetches only its own clay
     "maze": ["firefly0", "firefly1", "jar", "drop", "moss0", "moss1", "star"] + DIGITS,
     "splash": ["critter0", "critter1", "critter2", "critter3", "frog", "waterballoon", "star", "glyph_C", "glyph_B", "glyph_F"],
     "party": ["pal0", "pal1", "pal2", "pal3", "fruit0", "fruit1", "fruit2", "fruit3", "balloon0", "balloon1", "balloon2", "balloon3", "star", "die", "basket", "palm", "gus", "linus"] + DIGITS,
-    "harbor": ["tug", "raft", "dock", "rock", "lily", "buoy", "star"] + ["animal_" + a for a in ("duck", "pig", "cat", "frog", "bunny", "mouse")] + LETTERS,
 }
 
 

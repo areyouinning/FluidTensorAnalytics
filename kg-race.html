@@ -48,25 +48,41 @@
   }
   var BOOSTS = [45, 120, 185, 245, 310, 370].filter(function (s) { return s < LEN - 30; });
   var VMAX = 21, GRAV = 20;
-  var HILLS = [[80, 3, 26], [150, 4, 30], [335, 3.5, 28], [395, 2.5, 18]], RAMPS = [278, 458], RAMPH = 1.7, RAMPL = 8, LOOP = 432, LOOPR = 7;
+  /* [where, how tall, half-width]: rolling all the way round, kept off the start, the ramps and the loop */
+  var HILLS = [[38, 4, 16], [80, 7, 26], [128, 5, 18], [165, 9, 30], [215, 6, 22], [250, 4, 14], [300, 6, 18], [345, 8, 26], [390, 6, 20]], RAMPS = [278, 458], RAMPH = 1.7, RAMPL = 8, LOOP = 432, LOOPR = 7;
   function height(s) { s = ((s % LEN) + LEN) % LEN; var h = 0;
     HILLS.forEach(function (q) { var u = Math.abs(s - q[0]); if (u < q[2]) h += q[1] * 0.5 * (1 + Math.cos(Math.PI * u / q[2])); });
     RAMPS.forEach(function (r) { var u = s - (r - RAMPL); if (u > 0 && u < RAMPL) h += RAMPH * Math.pow(u / RAMPL, 1.5); });
     return h; }
   function onRamp(s) { s = ((s % LEN) + LEN) % LEN; return RAMPS.some(function (r) { return s > r - RAMPL && s < r; }); }
   function make(d, seed) {
-    var rng = KG.rng(seed), halfW = KG.lerp(10, 6.5, d), assist = KG.lerp(1, 0, Math.min(1, d * 1.3)), aiV = VMAX * KG.lerp(0.5, 0.99, d);
+    var rng = KG.rng(seed), halfW = KG.lerp(10, 6.5, d), assist = KG.lerp(1, 0, Math.min(1, d * 1.3)), aiV = VMAX * KG.lerp(0.4, 0.97, Math.pow(d, 1.4));
     var karts = [];
     var grid = [[-10, -3], [-10, 3], [-17, -3], [-17, 3]];
     for (var i = 0; i < 4; i++) {
       var p = at(grid[i][0]), k = { x: p.x + p.tz * grid[i][1] * -1, z: p.z + p.tx * grid[i][1], yaw: Math.atan2(p.tx, p.tz), v: 0, idx: p.i, s: 0, prog: 0, lat: 0, boost: 0, ai: i < 3, id: i,
         lane: rng.range(-0.4, 0.4) * halfW, skill: rng.range(0.96, 1.04), wob: rng() * 6, done: false, place: 0, finishT: 0, steer: 0,
-        y: 0, vy: 0, air: false, loop: -1, loopLap: -9, lb: null };
+        y: 0, vy: 0, air: false, loop: -1, loopLap: -9, lb: null, item: null, hold: 0, shield: 0, spin: 0, rain: 0 };
       k.s = ((grid[i][0] % LEN) + LEN) % LEN; k.prog = grid[i][0]; project(k); karts.push(k);
     }
+    /* item boxes: four rows of three. Driving through one gives an item if your hands are free. */
+    var boxes = []; [70, 190, 322, 405].forEach(function (bs) { [-0.5, 0, 0.5].forEach(function (l) { boxes.push({ s: bs, lat: l * halfW, on: true, back: 0 }); }); });
+    var ITEMS = ['zoom', 'shield', 'puddle', 'cloud'];
+    /* what you get depends on your place: the leader gets defence, the back of the pack gets speed and clouds */
+    var WANT = [null, [1, 3, 3, 1], [2, 2, 2, 2], [3, 1, 1, 3], [4, 1, 1, 3]];
+    function pick(k) { var pl = 1 + karts.filter(function (o) { return o !== k && o.prog > k.prog; }).length, w = WANT[pl], r = rng() * (w[0] + w[1] + w[2] + w[3]);
+      for (var i = 0; i < 4; i++) { r -= w[i]; if (r < 0) return ITEMS[i]; } return ITEMS[0]; }
+    function hit(o, kind) { if (o.shield > 0) { o.shield = 0; if (!o.ai) sim.events.push('pop'); return; } if (kind === 'spin') o.spin = 1.1; else o.rain = 2.6; if (!o.ai) sim.events.push('bump'); }
+    function useItem(k) { var it = k.item; k.item = null; if (!k.ai) sim.events.push('whoosh');
+      if (it === 'zoom') { k.boost = Math.max(k.boost, 1.6); if (!k.ai) sim.events.push('boost'); }
+      if (it === 'shield') k.shield = 9;
+      if (it === 'puddle') sim.slicks.push({ x: k.x - Math.sin(k.yaw) * 3.2, z: k.z - Math.cos(k.yaw) * 3.2, s: k.s, life: 14, owner: k, t0: sim.t });
+      if (it === 'cloud') { var ahead = karts.filter(function (o) { return o !== k && !o.done && o.prog > k.prog; }).sort(function (a, b) { return a.prog - b.prog; })[0];
+        var behind = karts.filter(function (o) { return o !== k && !o.done && o.prog <= k.prog; }).sort(function (a, b) { return b.prog - a.prog; })[0];
+        var vic = ahead || behind; if (vic) { hit(vic, 'rain'); vic.rainBy = k; } } }
     var stars = []; for (var j = 0; j < 8; j++) stars.push({ s: 40 + j * (LEN - 60) / 8, lat: rng.range(-0.6, 0.6) * halfW, on: true, back: 0 });
     var sim = {
-      d: d, t: -3, LEN: LEN, PTS: PTS, at: at, height: height, onRamp: onRamp, RAMPS: RAMPS, LOOP: LOOP, LOOPR: LOOPR, halfW: halfW, karts: karts, me: karts[3], boosts: BOOSTS, stars: stars, laps: LAPS, events: [], done: false, won: false, finished: 0, lastCount: 4, rng: rng,
+      d: d, t: -3, LEN: LEN, PTS: PTS, at: at, height: height, onRamp: onRamp, RAMPS: RAMPS, LOOP: LOOP, LOOPR: LOOPR, halfW: halfW, karts: karts, me: karts[3], boosts: BOOSTS, stars: stars, boxes: boxes, slicks: [], laps: LAPS, events: [], done: false, won: false, finished: 0, lastCount: 4, rng: rng,
       step: function (dt, inp) {
         if (this.done) return;
         this.t += dt;
@@ -90,7 +106,8 @@
             var gap = k.prog - me.me.prog;
             target = aiV * k.skill * (gap > 35 ? 0.92 : gap < -35 ? 1.05 : 1);
           } else {
-            steer = KG.clamp((inp && inp.steer) || 0, -1, 1);
+            /* the camera looks down the road, so screen-right is the -yaw side: the right button turns right */
+            steer = -KG.clamp((inp && inp.steer) || 0, -1, 1);
             /* the helper: quietly turns the nose toward the road ahead */
             var a2 = at(k.s + 8), want2 = Math.atan2(a2.x - k.x, a2.z - k.z);
             steer = KG.clamp(steer + assist * KG.clamp(wrap(want2 - k.yaw) * 2, -1, 1) * (steer === 0 ? 1 : 0.5), -1, 1);
@@ -103,6 +120,9 @@
           karts.forEach(function (o) { if (o === k || o.loop >= 0 || o.air) return; var fx = Math.sin(o.yaw), fz = Math.cos(o.yaw), rx = k.x - o.x, rz = k.z - o.z, b = -(rx * fx + rz * fz), sd = rx * fz - rz * fx;
             if (b > 1.5 && b < 25) k.draft = Math.max(k.draft, 0.18 * o.v * Math.exp(-b / 7) * Math.exp(-sd * sd / 2.5)); });
           target += k.draft;
+          /* items: a spin-out or a rain cloud slows you; a shield waits for the next one */
+          if (k.spin > 0) { k.spin -= dt; target *= 0.3; } if (k.rain > 0) { k.rain -= dt; target *= 0.6; } if (k.shield > 0) k.shield -= dt;
+          if (k.item) { if (k.ai) { k.hold -= dt; if (k.hold <= 0) useItem(k); } else if (inp && (inp.tap || inp.fire)) useItem(k); }
           var off = Math.abs(k.lat) > me.halfW;
           if (off) target *= 0.55;
           if (k.boost > 0) { k.boost -= dt; target *= 1.4; }
@@ -135,6 +155,13 @@
         stars.forEach(function (st) { if (!st.on) { st.back -= dt; if (st.back <= 0) st.on = true; return; }
           var p = at(st.s), sx = p.x + p.tz * -st.lat, sz = p.z + p.tx * st.lat;
           karts.forEach(function (k) { if (st.on && Math.hypot(k.x - sx, k.z - sz) < 2.2) { st.on = false; st.back = 6; k.boost = Math.max(k.boost, 0.7); if (!k.ai) me.events.push('star'); } }); });
+        boxes.forEach(function (bx) { if (!bx.on) { bx.back -= dt; if (bx.back <= 0) bx.on = true; return; }
+          var p = at(bx.s), x = p.x + p.tz * -bx.lat, z = p.z + p.tx * bx.lat;
+          karts.forEach(function (k) { if (bx.on && k.loop < 0 && Math.hypot(k.x - x, k.z - z) < 2.3) { bx.on = false; bx.back = 3;
+            if (!k.item) { k.item = pick(k); k.hold = rng.range(1, 3.5); if (!k.ai) me.events.push('star'); } } }); });
+        this.slicks = this.slicks.filter(function (sl) { sl.life -= dt; if (sl.life <= 0) return false;
+          var gone = false; karts.forEach(function (k) { if (gone || k.loop >= 0 || k.air || (k === sl.owner && me.t - sl.t0 < 1.5)) return; if (Math.hypot(k.x - sl.x, k.z - sl.z) < 2.3) { hit(k, 'spin'); gone = true; } });
+          return !gone; });
         for (var a = 0; a < 4; a++) for (var b = a + 1; b < 4; b++) { var A = karts[a], B = karts[b], dx = B.x - A.x, dz = B.z - A.z, dd = Math.hypot(dx, dz);
           if (dd < 2.4 && dd > 0.01 && A.loop < 0 && B.loop < 0) { var o = (2.4 - dd) / 2 / dd; A.x -= dx * o; A.z -= dz * o; B.x += dx * o; B.z += dz * o; if (!A.ai || !B.ai) me.events.push('pop'); } }
         if (this.t > 150) { this.done = true; this.won = false; }
@@ -152,8 +179,9 @@
   function kid(sim, k, rng) {
     var m = sim.me, ahead = at(m.s + 10 + m.v * 0.3), want = Math.atan2(ahead.x - m.x, ahead.z - m.z);
     var err = wrap(want - m.yaw) + k.steerSd * 0.5 * rng.gauss() - m.lat * 0.02;
-    if (rng() < k.mistake * 0.5) return { steer: 0 };
-    return { steer: Math.abs(err) < 0.12 ? 0 : Math.sign(err) };
+    var fire = !!m.item && rng() < 0.02;   /* he taps for his item a moment after he gets it */
+    if (rng() < k.mistake * 0.5) return { steer: 0, fire: fire };
+    return { steer: Math.abs(err) < 0.12 ? 0 : -Math.sign(err), fire: fire };   /* buttons, as the player presses them */   /* buttons, as the player presses them */
   }
   KG.games.race = { make: make, kid: kid, maxT: 160 };
 })();
@@ -224,12 +252,18 @@
         loopM.tri(lpt(t0, o0), lpt(t1, o0), lpt(t1, o1), bc, n0, n1, n1); loopM.tri(lpt(t0, o0), lpt(t1, o1), lpt(t0, o1), bc, n0, n1, n0); }
       [-lw - 0.5, lw].forEach(function (o) { var w = [0.95, 0.95, 1]; loopM.tri(lpt(t0, o), lpt(t1, o), lpt(t1, o + 0.5), w, n0, n1, n1); loopM.tri(lpt(t0, o), lpt(t1, o + 0.5), lpt(t0, o + 0.5), w, n0, n1, n0); }); }
     mesh.loop = R.upload(loopM);    mesh.road = R.upload(road);
+    if (!mesh.ibox) { var ib = new Mesh(); ib.box(1, 1, 1, [1, 1, 1]); mesh.ibox = R.upload(ib);
+      var sk = new Mesh(); sk.cyl(2.1, 2.1, 0.05, [0.25, 0.2, 0.55], null, 20); [[0.7, 0.4, 0.5], [-0.6, -0.5, 0.4], [0.1, 0.8, 0.3]].forEach(function (q) { sk.cyl(q[2], q[2], 0.07, [0.55, 0.35, 0.9], M4.trs(q[0], 0, q[1]), 12); }); mesh.slick = R.upload(sk);
+      var cl = new Mesh(); [[0, 0, 0, 1], [0.9, -0.15, 0.2, 0.7], [-0.9, -0.2, 0, 0.65]].forEach(function (q) { cl.sphere(q[3], [0.55, 0.6, 0.72], M4.trs(q[0], q[1], q[2]), 12, 8); }); mesh.cloud = R.upload(cl);
+      var dr = new Mesh(); dr.box(0.06, 0.5, 0.06, [0.5, 0.7, 1]); mesh.drop = R.upload(dr);
+      var bl = new Mesh(); bl.sphere(1, [0.6, 0.85, 1], null, 16, 10); mesh.bubble = R.upload(bl); }
     deco = []; var rng = KG.rng(3);
     for (var dI = 0; dI < 70; dI++) { var p2 = sim.at(rng() * sim.LEN), side = rng() < 0.5 ? -1 : 1, off = side * (hw + rng.range(6, 30)); deco.push({ x: p2.x + p2.tz * -off, z: p2.z + p2.tx * off, k: rng() < 0.3 ? 'lolly' : 'tree', s: rng.range(0.8, 1.3), yaw: rng() * 6 }); }
     built = sim;
   }
   function draw(gl, sim, view) {
     if (built !== sim) build(gl, sim);
+    if (view.ink) courseMap(view.ink, sim, view);
     var m = sim.me, t = view.t, fx = Math.sin(m.yaw), fz = Math.cos(m.yaw);
     var want = [m.x - fx * 8, m.y + 3.6, m.z - fz * 8], at = [m.x + fx * 6, m.y + 1, m.z + fz * 6];
     if (m.loop >= 0) { /* watch the loop from behind and to the side */
@@ -247,8 +281,16 @@
     deco.forEach(function (o) { var cm = clay[o.k]; R.draw(cm || (o.k === 'tree' ? mesh.tree : mesh.lolly), M4.trs(o.x, 0, o.z, o.yaw, o.s * (cm ? 1.3 : 1)), { outline: cm ? 0.05 : 0.06 }); });
     [[40, 50, 60], [-60, 45, 150], [120, 55, -40]].forEach(function (b, j) { R.draw(mesh.balloon, M4.trs(b[0] + Math.sin(t * 0.2 + j) * 10, b[1], b[2]), { outline: 0.1, tint: [[1, 1, 1], [0.6, 1.2, 1.5], [1.4, 0.7, 1.4]][j] }); });
     sim.stars.forEach(function (st) { if (!st.on) return; var p = sim.at(st.s); R.gem(M4.trs(p.x + p.tz * -st.lat, sim.height(st.s) + 1.6 + Math.sin(t * 3 + st.s) * 0.2, p.z + p.tx * st.lat, t * 1.5, 0.75), R.gemU(t, st.s), null, null, { outline: 0.05 }); });
+    /* item boxes: a see-through rainbow cube with a morph gem turning inside */
+    sim.boxes.forEach(function (bx) { if (!bx.on) return; var p = sim.at(bx.s), x = p.x + p.tz * -bx.lat, z = p.z + p.tx * bx.lat, y = sim.height(bx.s) + 1.4 + Math.sin(t * 2 + bx.lat) * 0.15, hu = t * 0.6 + bx.lat * 0.3;
+      R.draw(mesh.ibox, M4.mul(M4.trs(x, y, z, t * 1.2, 1.5), M4.rotX(0.6)), { alpha: 0.5, noCull: true, outline: 0.04, tint: [0.6 + 0.5 * Math.sin(hu), 0.6 + 0.5 * Math.sin(hu + 2.1), 0.6 + 0.5 * Math.sin(hu + 4.2)] });
+      R.gem(M4.trs(x, y, z, -t * 2, 0.4), R.gemU(t, bx.s)); });
+    sim.slicks.forEach(function (sl) { R.draw(mesh.slick, M4.trs(sl.x, sim.height(sl.s) + 0.08, sl.z, t * 0.8, Math.min(1, sl.life)), { clay: 3 }); });
     sim.karts.forEach(function (k, j) {
       var mm;
+      /* a shield is a bubble; a rain cloud follows you and rains */
+      if (k.shield > 0) R.draw(mesh.bubble, M4.trs(k.x, k.y + 1, k.z, 0, 2.1 + 0.08 * Math.sin(t * 6)), { alpha: 0.22 * Math.min(1, k.shield), unlit: true });
+      if (k.rain > 0) { R.draw(mesh.cloud, M4.trs(k.x, k.y + 4.2, k.z, t, 1.1), { outline: 0.04 }); for (var dq = 0; dq < 6; dq++) { var ph2 = (t * 2.5 + dq / 6) % 1; R.draw(mesh.drop, M4.trs(k.x + Math.cos(dq * 2.1) * 0.8, k.y + 3.6 - ph2 * 3, k.z + Math.sin(dq * 2.1) * 0.8), { unlit: true }); } }
       if (k.loop >= 0) { /* on the loop: the kart's floor faces the circle's centre */
         var lp2 = sim.at(sim.LOOP), th = k.loop / sim.LOOPR, base = k.lb, sx = -lp2.tz, sz = lp2.tx;
         var lat = (k.x - lp2.x) * sx + (k.z - lp2.z) * sz, lc = KG.clamp(lat, -3.3, 3.3) - lat, sh = loopShift(th);
@@ -257,7 +299,7 @@
       } else {
         var hg = sim.height(k.s); R.blob(k.x, hg + 0.05, k.z, 1.7 * Math.max(0.4, 1 - (k.y - hg) * 0.12), 0.3);
         var bob = k.air ? 0 : Math.sin(t * 20 + j) * 0.03 * Math.min(1, k.v / 5), pitch = KG.clamp(Math.atan2(k.vy, Math.max(4, k.v)), -0.5, 0.5) * (k.air ? 0.6 : 1);
-        mm = M4.mul(M4.mul(M4.trs(k.x, k.y + bob, k.z, k.yaw), M4.rotX(-pitch)), M4.rotZ(-k.steer * 0.06));
+        mm = M4.mul(M4.mul(M4.trs(k.x, k.y + bob, k.z, k.yaw + (k.spin > 0 ? k.spin * 14 : 0)), M4.rotX(-pitch)), M4.rotZ(-k.steer * 0.06));
       }
       R.draw(clay['kart' + [3, 1, 2, 0][j]] || mesh.kart[j], mm, /* Paul drives the lion */ { outline: 0.04, tint: k.boost > 0 ? [1.25, 1.2, 1.1] : [1, 1, 1] });
       /* in a slipstream: threads of air streaming past, brighter the more the wake is carrying you */
@@ -266,6 +308,20 @@
           R.draw(mesh.slip, M4.trs(k.x + fz * sdq + fx * (1.5 - ph * 4), k.y + 0.6 + (q >> 1) * 0.5, k.z - fx * sdq + fz * (1.5 - ph * 4), k.yaw), { unlit: true, alpha: Math.min(0.7, k.draft / 3) * Math.sin(ph * Math.PI) }); } }
     });
   }
+  /* the course map: the track from above, everyone on it, you the big orange dot */
+  var DOTC = ['#2F7BFF', '#8B5CF6', '#22B45E', '#FF7A1A'];
+  function courseMap(c, sim, view) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); if (sim.idle) return;
+    var P = sim.PTS, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
+    var S = Math.round(Math.min(c.canvas.width, c.canvas.height) * 0.26), pad = S * 0.1, sc = (S - 2 * pad) / Math.max(x1 - x0, z1 - z0), ox = c.canvas.width - S - 12 * view.dpr, oy = 80 * view.dpr;
+    function X(x) { return ox + S - pad - (x - x0) * sc; } function Y(z) { return oy + pad + (z1 - z) * sc; }   /* seen from above, matching the camera's left and right */
+    c.fillStyle = 'rgba(255,248,236,.82)'; c.beginPath(); c.roundRect(ox, oy, S, S, S * 0.14); c.fill();
+    c.lineJoin = 'round'; [[S * 0.07, '#0E1B2B'], [S * 0.045, '#DBBD8C']].forEach(function (st) { c.lineWidth = st[0]; c.strokeStyle = st[1]; c.beginPath(); P.forEach(function (p, i) { if (i) c.lineTo(X(p[0]), Y(p[1])); else c.moveTo(X(p[0]), Y(p[1])); }); c.closePath(); c.stroke(); });
+    var f0 = sim.at(0); c.fillStyle = '#fff'; c.fillRect(X(f0.x) - S * 0.03, Y(f0.z) - S * 0.03, S * 0.06, S * 0.06);
+    sim.karts.forEach(function (k, j) { var me = k === sim.me, r = S * (me ? 0.05 : 0.035); c.fillStyle = DOTC[j]; c.strokeStyle = '#0E1B2B'; c.lineWidth = S * 0.012; c.beginPath(); c.arc(X(k.x), Y(k.z), r, 0, Math.PI * 2); c.fill(); c.stroke(); });
+  }
+  var ITEMSVG = { zoom: '<svg viewBox="0 0 24 24"><path d="M4 8l6 4-6 4zM11 8l6 4-6 4z" fill="#FF7A1A"/></svg>', shield: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#9BD3FF" stroke="#2F7BFF" stroke-width="2"/></svg>',
+    puddle: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="14" rx="9" ry="5" fill="#5B3FB5"/></svg>', cloud: '<svg viewBox="0 0 24 24"><circle cx="9" cy="11" r="5" fill="#8A93AA"/><circle cx="15" cy="10" r="5" fill="#8A93AA"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" stroke="#2F7BFF" stroke-width="2"/></svg>' };
+  var ITEMSAY = { zoom: 'You got a zoom! Tap to use it.', shield: 'You got a shield! Tap to use it.', puddle: 'You got a slippery puddle! Tap to drop it.', cloud: 'You got a rain cloud! Tap to send it.' };
   function loopShift(th) { return 1.8 * Math.sin(th / 2); }
   function ord(n) { return n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'); }
   var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#8CCBFF"/><rect y="80" width="260" height="70" fill="#6BCB5F"/>' +
@@ -274,12 +330,13 @@
     '<g transform="translate(96 96) scale(.6)"><rect x="-26" y="-12" width="52" height="22" rx="8" fill="#8B5CF6"/><circle cx="-18" cy="12" r="8" fill="#1E1E28"/><circle cx="18" cy="12" r="8" fill="#1E1E28"/><circle cx="0" cy="-22" r="13" fill="#eee"/></g>' +
     '<path d="M200 30l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#FFC21A"/></svg>';
   KG.boot({
-    id: 'race', title: 'Puddle Racers', bg: '#8CCBFF', controls: 'steer', webgl: true, art: art,
-    how: 'Steer left and right. Drive over the orange arrows to zoom! Come first after two laps.',
+    id: 'race', title: 'Puddle Racers', bg: '#8CCBFF', controls: 'steer', webgl: true, overlay: true, art: art,
+    how: 'Steer left and right. Drive over the orange arrows to zoom, and through the rainbow boxes for an item. Tap to use it! Come first after two laps.',
     make: G.make, draw: draw,
     hud: function (sim) { var lap = Math.min(sim.laps, Math.max(1, Math.floor(sim.me.prog / sim.LEN) + 1));
       if (!sim.idle && sim._lap !== lap) { if (sim._lap) KG.say('Last lap! You are in ' + ['', 'first', 'second', 'third', 'fourth'][sim.place()] + ' place!'); sim._lap = lap; }
-      return [{ icon: 'trophy', text: ord(sim.place()) }, { icon: 'flag', text: lap + '/' + sim.laps }].concat(sim.t < 0 && !sim.idle ? [{ icon: 'clock', text: Math.ceil(-sim.t) }] : []); },
+      if (sim.me.item !== sim._item) { sim._item = sim.me.item; if (sim.me.item && !sim.idle) KG.say(ITEMSAY[sim.me.item]); }
+      return [{ icon: 'trophy', text: ord(sim.place()) }, { icon: 'flag', text: lap + '/' + sim.laps }].concat(sim.me.item ? [{ svg: ITEMSVG[sim.me.item], text: 'tap!' }] : []).concat(sim.t < 0 && !sim.idle ? [{ icon: 'clock', text: Math.ceil(-sim.t) }] : []); },
     endNote: function (sim, won) { return won ? '' : 'You came ' + ord(sim.me.place) + '.'; },
     onEvent: function (ev, sim) { KG.play(ev); if (ev === 'tick' && sim.t < 0 && sim.lastCount <= 3) KG.say(String(sim.lastCount)); if (ev === 'boost' && sim.t < 0.1) KG.say('Go!'); }
   });

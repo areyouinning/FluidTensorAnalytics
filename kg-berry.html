@@ -57,7 +57,12 @@
       step: function (dt, inp) {
         if (this.done) return;
         this.t += dt;
-        if (inp && inp.dir) { var w = NAME[inp.dir]; this.p.want = w; if (this.p.dir >= 0 && w === (this.p.dir + 2) % 4) this.p.dir = w; }
+        /* a press is a promise: the turn waits for the next opening even after the button is let go, so he never
+           has to hold two directions at once. (The evaluator's child sends dir, which counts the same way.) */
+        var pd = null;
+        if (inp && inp.pressN != null) { if (inp.pressN !== this.pressN) { this.pressN = inp.pressN; pd = inp.press; } }
+        else if (inp && inp.dir) pd = inp.dir;
+        if (pd) { var w = NAME[pd]; this.p.want = w; if (this.p.dir >= 0 && w === (this.p.dir + 2) % 4) this.p.dir = w; }
         if (this.hurtT > 0) { this.hurtT -= dt; return; }
         var me = this;
         advance(this.p, this.speed * dt, function (e) {
@@ -168,7 +173,8 @@
     if (built !== sim) build(gl, sim);
     var t = view.t, asp = view.w / view.h, touch = document.body.classList.contains('kg-touch');
     var px = wx(sim, sim.p.x), pz = wz(sim, sim.p.y), tilt = 1.0, wide = asp > 0.85;
-    var D = wide ? Math.max(15, 8.6 / (Math.tan(0.42) * asp)) : 13, at = wide ? [0, 0, touch ? 2.2 : 0.4] : [KG.clamp(px, -4, 4), 0, KG.clamp(pz, -3, 3) + (touch ? 2.6 : 0.8)];
+    /* always the whole garden: far enough back that both its width and its depth fit, on any screen shape */
+    var D = Math.max(12, (sim.W / 2 + 0.3) / (Math.tan(0.42) * asp), (sim.H / 2 + 1) * 1.05 / Math.tan(0.42) * (touch ? 1.12 : 1)), at = [0, 0, touch ? 2.2 : 0.4];
     var want = [at[0], D * Math.sin(tilt), at[2] + D * Math.cos(tilt)];
     if (!cam || sim.t < 0.05) cam = { e: want.slice(), a: at.slice() };
     for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.08; cam.a[i] += (at[i] - cam.a[i]) * 0.08; }

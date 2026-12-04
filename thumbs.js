@@ -398,12 +398,6 @@
       o += rect(196, 18, 44, 28, '#F0442E', 5) + line('M218 0V18', '#7A6150', 3, 1) + '<text x="62" y="96" font-size="52" font-weight="600" fill="#8B5CF6" font-family="sans-serif">?</text>';
       return o;
     },
-    kgharbor: function () { // Harbor Helper: a tug, a pig on a raft, and P on the dock
-      var o = rect(0, 0, 320, 180, '#2F9BFF') + rect(0, 0, 320, 40, '#F6DB9A') + rect(130, 14, 60, 34, '#B07A4F', 6) + '<text x="160" y="42" font-size="28" font-weight="600" text-anchor="middle" fill="#FFC21A" font-family="sans-serif">P</text>';
-      o += '<ellipse cx="236" cy="124" rx="36" ry="11" fill="#D9A066"/>' + dot(236, 104, 18, '#FF9EC0') + dot(229, 101, 2.6, '#0E1B2B') + dot(243, 101, 2.6, '#0E1B2B') + '<ellipse cx="236" cy="110" rx="7" ry="5" fill="#F27BA8"/>';
-      o += '<path d="M60 128h76l-10 20H70z" fill="#F0442E"/>' + rect(82, 104, 28, 24, '#FFF6E6', 5) + rect(90, 90, 10, 14, '#0E1B2B', 2) + dot(40, 150, 12, '#4CC46A');
-      return o;
-    },
     kghub: function () { // Kiddo's Games: nine little windows
       var o = '', cols = ['#B8E86B', '#8CC4FF', '#E2558F', '#6BCB5F', '#0D1636', '#3FB8EE', '#5B8DEF', '#FFD9B8', '#2F9BFF'];
       cols.forEach(function (c, i) { o += rect(34 + (i % 3) * 88, 12 + Math.floor(i / 3) * 54, 76, 46, c, 11); });

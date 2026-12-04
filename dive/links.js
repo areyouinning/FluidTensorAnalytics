@@ -79,6 +79,5 @@ export const LINKS = [
   ['kg-race', 'kg-hop', 'Clay worlds made in Blender'],
   ['kg-rocket', 'math-scramble', 'Counting as a game'],
   ['kg-maze', 'kg-berry', 'A maze to find your way through'],
-  ['kg-harbor', 'kg-splash', 'First letters: C is for cat'],
   ['kg-tower', 'kg-party', 'Counting up as you play'],
 ];
