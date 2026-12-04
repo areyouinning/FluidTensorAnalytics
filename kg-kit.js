@@ -117,7 +117,7 @@
       stage.appendChild(pad);
     }
     var stick = { x: 0, y: 0 };
-    if (mode === 'stick') {
+    if (mode === 'stick' || mode === 'joy') { /* joy: the stick alone, no jump button */
       pad = document.createElement('div'); pad.className = 'kg-pad kg-stick'; var nub = document.createElement('div'); nub.className = 'nub'; pad.appendChild(nub);
       var id = null, cx = 0, cy = 0;
       pad.addEventListener('pointerdown', function (e) { e.preventDefault(); id = e.pointerId; pad.setPointerCapture(id); var r = pad.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; mv(e); });
@@ -125,7 +125,7 @@
       pad.addEventListener('pointermove', mv);
       var end = function (e) { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; nub.style.transform = ''; };
       pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
-      var jp = document.createElement('div'); jp.className = 'kg-pad kg-jump'; jp.append(padBtn('jump', ICON.jump, 'J')); stage.append(pad, jp);
+      if (mode === 'joy') stage.append(pad); else { var jp = document.createElement('div'); jp.className = 'kg-pad kg-jump'; jp.append(padBtn('jump', ICON.jump, 'J')); stage.append(pad, jp); }
     }
     function detectTouch() { document.body.classList.add('kg-touch'); }
     if (matchMedia('(pointer: coarse)').matches) detectTouch();

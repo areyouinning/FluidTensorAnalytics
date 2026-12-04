@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rocket Rings | FluidTA</title>
+<meta name="description" content="Kiddo's Games: steer a little rocket through the sky and fly through the rings in counting order.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Rocket Rings, the rules. The rocket flies forward on its own down a sky lane; the child moves it
+   left, right, up and down. Gate i holds the number that comes next in the count (1, 2, 3 ... or
+   2, 4, 6 ... near the hard end), sometimes beside rings with other numbers. Through the right ring
+   is a point; a wrong ring or no ring is not. Get eight points before the gates run out.
+   d = 0: one big ring per gate, close to the last one, a slow rocket and plenty of spare gates.
+   d = 1: three smaller rings, counting by twos, far apart, a quick rocket and one spare. */
+(function () {
+  var KG = window.KG, NEED = 8, XB = 5, YB = [1, 7.5], VL = 6;
+  function make(d, seed) {
+    var rng = KG.rng(seed), step = d > 0.66 ? 2 : 1, k = d < 0.25 ? 1 : d < 0.6 ? 2 : 3;
+    var G = NEED + Math.round(KG.lerp(4, 1, d)), gap = KG.lerp(24, 17, d), r = KG.lerp(2.1, 1.1, d), jump = KG.lerp(2.5, 6.5, d);
+    var gates = [], px = 0, py = 4;
+    for (var i = 0; i < G; i++) {
+      var n = step * (i + 1), ang = rng() * Math.PI * 2, j = jump * (0.6 + 0.4 * rng());
+      px = KG.clamp(px + Math.cos(ang) * j, -XB + r * 0.6, XB - r * 0.6); py = KG.clamp(py + Math.sin(ang) * j, YB[0] + r * 0.4, YB[1] - r * 0.4);
+      var rings = [{ x: px, y: py, n: n, ok: true }], tries = 0;
+      while (rings.length < k && tries++ < 200) {
+        var q = { x: rng.range(-XB + r * 0.6, XB - r * 0.6), y: rng.range(YB[0] + r * 0.4, YB[1] - r * 0.4) };
+        if (rings.some(function (o) { return Math.hypot(o.x - q.x, o.y - q.y) < r * 2.5; })) continue;
+        var wrong = [n - step, n + step, n + 2 * step, n + 3 * step].filter(function (v) { return v > 0 && !rings.some(function (o) { return o.n === v; }); });
+        q.n = rng.pick(wrong); q.ok = false; rings.push(q);
+      }
+      gates.push({ s: 30 + i * gap, rings: rings, n: n, res: null });
+    }
+    var sim = {
+      d: d, t: 0, events: [], done: false, won: false, need: NEED, hits: 0, misses: 0, step: step, r: r, v: KG.lerp(8, 14.5, d),
+      x: 0, y: 4, vx: 0, vy: 0, s: 0, gates: gates, gap: gap, got: [], endT: -1, XB: XB, YB: YB, VL: VL,
+      next: function () { for (var i = 0; i < gates.length; i++) if (!gates[i].res) return gates[i]; return null; },
+      step: function (dt, inp) {
+        if (this.done) return;
+        this.t += dt; inp = inp || {};
+        var ix = KG.clamp(inp.x || 0, -1, 1), iy = KG.clamp(-(inp.y || 0), -1, 1), a = Math.min(1, 6 * dt);
+        this.vx += (ix * VL - this.vx) * a; this.vy += (iy * VL - this.vy) * a;
+        this.x = KG.clamp(this.x + this.vx * dt, -XB, XB); this.y = KG.clamp(this.y + this.vy * dt, YB[0], YB[1]);
+        var s0 = this.s; this.s += this.v * dt;
+        var g = this.next();
+        if (g && s0 < g.s && this.s >= g.s) {
+          var me = this, thru = null;
+          g.rings.forEach(function (o) { if (Math.hypot(o.x - me.x, o.y - me.y) < me.r * 0.95) thru = o; });
+          if (thru && thru.ok) { g.res = 'hit'; this.hits++; this.got.push(g.n); this.events.push({ s: 'coin', k: this.hits, n: g.n }); }
+          else { g.res = thru ? 'wrong' : 'miss'; this.misses++; this.events.push(thru ? { s: 'bump', n: thru.n } : 'whoosh'); }
+          if (this.hits >= NEED) { this.won = true; this.endT = this.t + 0.8; }
+          else if (this.hits + gates.filter(function (q) { return !q.res; }).length < NEED) { this.won = false; this.endT = this.t + 0.8; }
+        }
+        if (this.endT > 0 && this.t >= this.endT) this.done = true;
+      }
+    };
+    return sim;
+  }
+  /* the evaluator's child: reads the next gate's numbers (and now and then picks the wrong one,
+     more often when counting by twos), then steers at it with a wobble, re-deciding about three
+     times a second, so he overshoots a little the way a hand on a stick does. */
+  function kid(sim, k, rng) {
+    var g = sim.next(); if (!g) return {};
+    if (!g.pick) { var wrong = g.rings.filter(function (o) { return !o.ok; }); g.pick = wrong.length && rng() < k.mistake * (sim.step === 2 ? 1.6 : 1) ? rng.pick(wrong) : g.rings[0]; g.aim = [k.aim * 12 * rng.gauss(), k.aim * 12 * rng.gauss()]; }
+    var ex = g.pick.x + g.aim[0] - sim.x, ey = g.pick.y + g.aim[1] - sim.y, T = Math.max(0.3, (g.s - sim.s) / sim.v);
+    var sx = ex / (T * sim.VL) * 1.4 + k.steerSd * 0.25 * rng.gauss(), sy = ey / (T * sim.VL) * 1.4 + k.steerSd * 0.25 * rng.gauss();
+    if (Math.abs(ex) < 0.25) sx *= 0.3; if (Math.abs(ey) < 0.25) sy *= 0.3;
+    return { x: KG.clamp(sx, -1, 1), y: -KG.clamp(sy, -1, 1) };
+  }
+  KG.games.rocket = { make: make, kid: kid, maxT: 80 };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script src="/kg-gl.js"></script>
+<script>
+/* Rocket Rings, the pictures. The rules' lane is world (x, y, -s): the rocket flies down -z with
+   the camera behind it. Clay rings from Blender; numbers are clay digits standing in the rings. */
+(function () {
+  var G = KG.games.rocket, M4 = KG.M4, R = null, clay = {}, mesh = {}, cam = null, booms = [], puffs = [];
+  var RING = [[1, 0.31, 0.6], [0.18, 0.48, 1], [1, 0.76, 0.1], [0.13, 0.7, 0.37], [0.55, 0.36, 0.96], [1, 0.48, 0.1]];
+  function build(gl) {
+    R = KG.GL(gl); R.loadPack('/kg-art/rocket').then(function (m) { clay = m; }).catch(function () {});
+    var M = R.Mesh, sky = new M();
+    sky.surf(function (u, v) { return [[(u - 0.5) * 400, v * 160 - 40, 0], [0, 0, 1]]; }, 1, 16, function (p) { var k = KG.clamp((p[1] + 40) / 160, 0, 1);
+      return k < 0.3 ? [0.98, 0.86, 0.75] : k < 0.6 ? [0.62 + (0.6 - k) * 1.1, 0.8, 0.98] : [0.32 + (1 - k) * 0.6, 0.55 + (1 - k) * 0.5, 0.95]; });
+    mesh.sky = R.upload(sky);
+    var ground = new M(); ground.box(600, 1, 600, [0.36, 0.6, 0.4], M4.trs(0, -0.5, 0)); mesh.ground = R.upload(ground);
+    var hill = new M(); hill.sphere(1, [0.33, 0.64, 0.4], null, 16, 9); mesh.hill = R.upload(hill);
+    var ball = new M(); ball.sphere(1, [1, 1, 1], null, 10, 7); mesh.ball = R.upload(ball);
+    var cl = new M(); [[0, 0, 0, 1], [0.95, -0.15, 0.2, 0.72], [-0.95, -0.2, 0, 0.68], [0.35, 0.42, -0.1, 0.7]].forEach(function (q) { cl.sphere(q[3], [1, 1, 1], M4.trs(q[0], q[1], q[2]), 12, 8); }); mesh.cloud = R.upload(cl);
+    var rng = KG.rng(7);
+    for (var i = 0; i < 70; i++) { var side = rng() < 0.5 ? -1 : 1; puffs.push({ x: side * rng.range(8, 40), y: rng.range(-4, 16), z: -rng.range(0, 400), s: rng.range(1.5, 4.5) }); }
+    mesh.hills = []; for (var h = 0; h < 40; h++) mesh.hills.push({ x: rng.range(-90, 90), z: -rng.range(0, 420), r: rng.range(6, 18) });
+  }
+  function digits(n, x, y, z, s, tint) {
+    var str = String(n), w = 0.62 * s;
+    for (var i = 0; i < str.length; i++) { var g = clay['glyph_' + str[i]]; if (g) R.draw(g, M4.trs(x + (i - (str.length - 1) / 2) * w, y - 0.36 * s, z, 0, s), { outline: 0.025, tint: tint }); }
+  }
+  function draw(gl, sim, view) {
+    if (!R) build(gl);
+    var t = view.t, asp = view.w / view.h, s = sim.s, back = asp < 0.8 ? 12 : 9;
+    var want = [sim.x * 0.55, sim.y * 0.55 + 3.2, -s + back], at = [sim.x * 0.7, sim.y * 0.75 + 0.9, -s - 8];
+    if (!cam || sim.t < 0.05) cam = { e: want.slice(), a: at.slice() };
+    for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.12; cam.a[i] += (at[i] - cam.a[i]) * 0.12; }
+    cam.e[2] = want[2]; cam.a[2] = at[2];
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: asp < 0.8 ? 1.05 : 0.9, sky: [0.6, 0.8, 0.98], fog: [0.86, 0.9, 0.98], fogR: [45, 150], far: 400, light: [0.4, 0.85, 0.4] });
+    R.draw(mesh.sky, M4.trs(0, 0, -s - 220), { unlit: true, glow: true });
+    R.draw(mesh.ground, M4.trs(0, -12, -s), { clay: 0.6 });
+    mesh.hills.forEach(function (h) { var zz = ((h.z + s) % 420 + 420) % 420; R.draw(mesh.hill, M4.trs(h.x, -12, -s - zz + 20, 0, h.r, h.r * 0.45, h.r), { clay: 2 }); });
+    puffs.forEach(function (p) { var zz = ((p.z + s) % 400 + 400) % 400; R.draw(mesh.cloud, M4.trs(p.x, p.y, -s - zz + 20, p.x, p.s, p.s * 0.7, p.s), { clay: 2, tint: [1.12, 1.12, 1.16] }); });
+    /* gates: each ring and the number standing in it. The next gate is bright; the rest wait. */
+    var nx = sim.next();
+    sim.gates.forEach(function (g, gi) {
+      if (g.s < s - 6 || g.s > s + sim.gap * 2.7) return;
+      var z = -g.s, done = !!g.res, pop = g.res === 'hit' ? Math.min(1, (s - g.s) / 4) : 0;
+      g.rings.forEach(function (o, k) {
+        var c = RING[(gi + k * 2) % RING.length], sc = sim.r / 1.13 * (1 + pop * 0.6), live = g === nx;
+        if (done) return;
+        R.draw(clay.ring || mesh.ball, M4.mul(M4.trs(o.x, o.y, z, 0, sc), M4.rotZ(t * 0.5 + gi)), { outline: 0.03, tint: c, alpha: done ? 1 - pop : 1 });
+        if (!done) digits(o.n, o.x, o.y, z, Math.min(1.6, sim.r * 0.75) * (live ? 1 + 0.06 * Math.sin(t * 5) : 1), live ? [1.05, 1, 0.95] : [0.85, 0.85, 0.9]);
+      });
+    });
+    /* the rocket, leaning into its turns, and its flame */
+    var lean = M4.mul(M4.rotZ(-sim.vx * 0.07), M4.rotX(-Math.PI / 2 + sim.vy * 0.05));
+    var base = M4.mul(M4.trs(sim.x, sim.y - 0.6, -s + 1.3), lean);
+    base = M4.mul(base, M4.trs(0, 0, 0, 0, 0.8)); R.draw(clay.rocket || mesh.ball, base, { outline: 0.03 });
+    R.draw(clay.flame || mesh.ball, M4.mul(base, M4.trs(0, 0, 0, t * 9, 1 + 0.15 * Math.sin(t * 40), 1.2 + 0.3 * Math.sin(t * 31), 1 + 0.15 * Math.sin(t * 40))), { glow: true, outline: 0 });
+    if (Math.random() < 0.5) booms.push({ x: sim.x + (Math.random() - 0.5) * 0.3, y: sim.y - 0.6, z: -s + 2.1, vx: 0, vy: -0.5, a: 0.5, c: [1, 0.95, 0.85], sz: 0.31 });
+    sim.events.forEach(function (ev) { if (ev && ev.s === 'coin') for (var q = 0; q < 16; q++) { var an = q / 16 * Math.PI * 2; booms.push({ x: sim.x, y: sim.y, z: -s - 1, vx: Math.cos(an) * 6, vy: Math.sin(an) * 6, a: 1, c: RING[q % RING.length], sz: 0.2 }); } });
+    booms = booms.filter(function (b) { b.a -= 0.025; b.x += b.vx / 60; b.y += b.vy / 60; return b.a > 0; });
+    booms.forEach(function (b) { R.draw(mesh.ball, M4.trs(b.x, b.y, b.z, 0, b.sz * (b.c[0] > 0.95 && b.sz > 0.3 ? 1.5 - b.a : b.a + 0.2)), { tint: b.c, unlit: b.sz > 0.3, alpha: b.sz > 0.3 ? b.a : 1 }); });
+    /* the count so far, on the 2D layer: 1 2 3 ? */
+    var c = view.ink; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    var fs = Math.round(30 * view.dpr * Math.min(1.1, view.w / 600 + 0.4)), font = getComputedStyle(document.body).fontFamily, y0 = c.canvas.height - fs * 1.6;
+    var shown = sim.got.slice(-6), cells = shown.length + (nx && !sim.done ? 1 : 0), cw = fs * 1.6, x0 = c.canvas.width / 2 - (cells - 1) * cw / 2;
+    c.font = '600 ' + fs + 'px ' + font; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (var j = 0; j < cells; j++) { var isQ = j === shown.length, xx = x0 + j * cw;
+      c.fillStyle = isQ ? 'rgba(255,255,255,.95)' : 'rgba(255,248,236,.85)'; c.beginPath(); c.arc(xx, y0, fs * 0.72, 0, Math.PI * 2); c.fill();
+      if (isQ) { c.lineWidth = fs * 0.08; c.strokeStyle = '#FFC21A'; c.stroke(); }
+      c.fillStyle = isQ ? '#8B5CF6' : '#0E1B2B'; c.fillText(isQ ? '?' : String(shown[j]), xx, y0 + fs * 0.04); }
+  }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><defs><linearGradient id="rr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B8DEF"/><stop offset="1" stop-color="#FFD9B8"/></linearGradient></defs><rect width="260" height="150" rx="26" fill="url(#rr)"/>' +
+    '<circle cx="168" cy="62" r="34" fill="none" stroke="#FF4F9A" stroke-width="11"/><text x="168" y="74" font-size="34" font-weight="600" text-anchor="middle" fill="#fff" font-family="sans-serif">3</text>' +
+    '<circle cx="222" cy="98" r="20" fill="none" stroke="#2F7BFF" stroke-width="8"/><text x="222" y="106" font-size="20" font-weight="600" text-anchor="middle" fill="#fff" font-family="sans-serif">5</text>' +
+    '<g transform="translate(70 92) rotate(55)"><rect x="-11" y="-30" width="22" height="46" rx="11" fill="#F4F1EA"/><path d="M-11 -14a11 16 0 0 1 22 0z" fill="#F0442E"/><circle cy="-2" r="5" fill="#5CC8FF"/><path d="M-6 16l6 16 6-16z" fill="#FFC21A"/></g></svg>';
+  KG.boot({
+    id: 'rocket', title: 'Rocket Rings', bg: '#5B8DEF', controls: 'joy', webgl: true, overlay: true, art: art,
+    how: 'Steer the rocket through the ring with the next number. 1, 2, 3 ... what comes next?',
+    say: 'Steer your rocket through the ring with the next number! One, two, three, what comes next?',
+    make: G.make, draw: draw,
+    hud: function (sim) { return [{ svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="#FF4F9A" stroke-width="3.5"/></svg>', text: sim.hits + ' / ' + sim.need }, { text: sim.step === 2 ? 'by 2s' : 'by 1s', svg: '<svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5L3 10l6-1z" fill="#FFC21A"/></svg>' }]; },
+    endNote: function (sim, won) { return sim.got.length ? 'You counted ' + sim.got.join(', ') + '!' : ''; },
+    onEvent: function (ev) { KG.play(ev.s || ev, ev.k); if (ev.s === 'coin') KG.say(String(ev.n)); }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Harbor Helper | FluidTA</title>
+<meta name="description" content="Kiddo's Games: drive the little tugboat to fetch the animal whose name starts with the letter on the dock.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Harbor Helper, the rules. The dock shows a letter. Animals float on rafts around the harbor; tap
+   the one whose name starts with that letter and the tug goes to fetch it, then tap the dock to
+   bring it home. Five animals home before the sun sets wins. Tapping the wrong animal costs only
+   the trip: it says its own name and stays put.
+   The harbor is world (x, z): x from -9 to 9, z from -7 (the dock) to 6 (nearest the child).
+   d = 0: two rafts that barely drift, a quick tug and a long day. d = 1: five rafts drifting
+   briskly, a slower tug and a short day. */
+(function () {
+  var KG = window.KG, NEED = 5, KINDS = ['duck', 'pig', 'cat', 'frog', 'bunny', 'mouse'], DOCK = { x: 0, z: -7 }, XB = 8, ZB = [-4.2, 5.4];
+  function make(d, seed) {
+    var rng = KG.rng(seed), n = Math.round(KG.lerp(2, 5, d)), drift = KG.lerp(0.12, 1.4, d);
+    var sim = {
+      d: d, t: 0, events: [], done: false, won: false, need: NEED, home: [], KINDS: KINDS, DOCK: DOCK, rr: KG.lerp(1.8, 1.0, d),
+      timeLeft: Math.round(KG.lerp(80, 28, Math.sqrt(d))), speed: KG.lerp(4.4, 3.0, d), rafts: [], letter: -1, letterT: 0, endT: -1,
+      tug: { x: 0, z: -4.6, yaw: Math.PI, goal: null, carry: -1, v: 0 },
+      onRafts: function () { return this.rafts.filter(function (r) { return r.kind >= 0; }).map(function (r) { return r.kind; }); },
+      newKind: function () { var have = this.onRafts().concat(this.tug.carry >= 0 ? [this.tug.carry] : []), free = KINDS.map(function (k, i) { return i; }).filter(function (i) { return have.indexOf(i) < 0; }); return rng.pick(free); },
+      pickLetter: function () { var on = this.onRafts(); this.letter = on.length ? rng.pick(on) : -1; this.letterT = this.t; if (this.letter >= 0) this.events.push({ s: 'letter', kind: this.letter }); },
+      raftAt: function (x, z, r) { var best = null, bd = r; this.rafts.forEach(function (q) { var dd = Math.hypot(q.x - x, q.z - z); if (dd < bd) { bd = dd; best = q; } }); return best; },
+      step: function (dt, inp) {
+        if (this.done) return;
+        this.t += dt; inp = inp || {};
+        var me = this, tug = this.tug;
+        if (this.endT > 0) { if (this.t >= this.endT) this.done = true; return; }
+        this.timeLeft -= dt;
+        /* the rafts drift and bounce off the harbor's edges and each other */
+        this.rafts.forEach(function (r) {
+          if (r.kind < 0) { r.back -= dt; if (r.back <= 0) { r.kind = me.newKind(); r.bob = 0; if (me.letter < 0) me.pickLetter(); } }
+          r.x += r.vx * dt; r.z += r.vz * dt; r.bob += dt;
+          if (r.x < -XB || r.x > XB) { r.vx = -r.vx; r.x = KG.clamp(r.x, -XB, XB); } if (r.z < ZB[0] || r.z > ZB[1]) { r.vz = -r.vz; r.z = KG.clamp(r.z, ZB[0], ZB[1]); }
+          me.rafts.forEach(function (o) { if (o === r) return; var dx = r.x - o.x, dz = r.z - o.z, dd = Math.hypot(dx, dz); if (dd < 2.8 && dd > 0) { r.x += dx / dd * (2.8 - dd) * 0.5; r.z += dz / dd * (2.8 - dd) * 0.5; } });
+        });
+        /* a tap: the dock, a raft, or just a spot on the water */
+        if (inp.tap) {
+          var tx = inp.tap.x, tz = inp.tap.y;
+          if (Math.hypot(tx - DOCK.x, tz - DOCK.z) < 2.6) tug.goal = { dock: true };
+          else { var r = this.raftAt(tx, tz, this.rr); tug.goal = r ? { raft: r } : { x: KG.clamp(tx, -XB - 1, XB + 1), z: KG.clamp(tz, ZB[0] - 1.5, ZB[1] + 0.5) }; }
+          this.events.push('tick');
+        }
+        /* the tug heads for its goal */
+        if (tug.goal) {
+          var g = tug.goal, gx = g.dock ? DOCK.x : g.raft ? g.raft.x : g.x, gz = g.dock ? DOCK.z + 1.9 : g.raft ? g.raft.z : g.z;
+          var dx = gx - tug.x, dz = gz - tug.z, dd = Math.hypot(dx, dz), want = Math.atan2(dx, dz), dy = Math.atan2(Math.sin(want - tug.yaw), Math.cos(want - tug.yaw));
+          tug.yaw += KG.clamp(dy, -5 * dt, 5 * dt);
+          tug.v += (this.speed * KG.clamp(1.2 - Math.abs(dy), 0.3, 1) - tug.v) * Math.min(1, 4 * dt);
+          var reach = g.raft ? 1.3 : 0.5;
+          if (dd > reach) { var st = Math.min(dd - reach * 0.9, tug.v * dt); tug.x += dx / dd * st; tug.z += dz / dd * st; }
+          else {
+            tug.goal = null; tug.v = 0;
+            if (g.raft && tug.carry < 0 && g.raft.kind >= 0) {
+              if (g.raft.kind === this.letter) { tug.carry = g.raft.kind; g.raft.kind = -1; g.raft.back = 1.6; this.events.push({ s: 'pop', kind: tug.carry, got: true }); }
+              else this.events.push({ s: 'bump', kind: g.raft.kind, nope: true });
+            }
+            if (g.dock && tug.carry >= 0) {
+              this.home.push(tug.carry); this.events.push({ s: 'star', kind: tug.carry, home: this.home.length }); tug.carry = -1;
+              if (this.home.length >= NEED) { this.won = true; this.endT = this.t + 1.5; } else this.pickLetter();
+            }
+          }
+        } else tug.v *= 0.9;
+        if (!this.won && this.timeLeft <= 0) { this.won = false; this.endT = this.t + 0.8; }
+      }
+    };
+    /* the rafts start spread around the harbor, one of them the dock's letter */
+    for (var i = 0; i < n; i++) {
+      var x = 0, z = 0, tries = 0; do { x = rng.range(-XB + 1, XB - 1); z = rng.range(ZB[0] + 1, ZB[1] - 0.5); } while (tries++ < 60 && sim.rafts.some(function (q) { return Math.hypot(q.x - x, q.z - z) < 4; }));
+      var a = rng() * Math.PI * 2;
+      sim.rafts.push({ x: x, z: z, vx: Math.cos(a) * drift, vz: Math.sin(a) * drift * 0.7, kind: -1, back: 0, bob: rng() * 6 });
+      sim.rafts[i].kind = sim.newKind();
+    }
+    sim.pickLetter();
+    return sim;
+  }
+  /* the evaluator's child: reads the dock's letter (taking a moment to sound it out), picks the
+     animal it belongs to, and now and then picks another one, more often with more animals to
+     choose from. He taps where he sees the raft, a beat late and with a wobble, so a drifting raft
+     can slip out from under his finger. With an animal aboard he taps the dock. */
+  function kid(sim, k, rng) {
+    var tug = sim.tug;
+    if (sim.t - sim.letterT < k.react * 1.6) return {};
+    if (tug.carry >= 0) { if (tug.goal && tug.goal.dock) return {}; return { tap: { x: sim.DOCK.x + k.aim * 20 * rng.gauss(), y: sim.DOCK.z + k.aim * 20 * rng.gauss() } }; }
+    if (tug.goal && tug.goal.raft) return {};
+    var live = sim.rafts.filter(function (r) { return r.kind >= 0; }); if (!live.length) return {};
+    if (sim.kidPick === undefined || sim.kidPickFor !== sim.letter + ':' + sim.letterT || (sim.kidPick && sim.kidPick.kind !== sim.letter && sim.kidTried)) {
+      var right = live.filter(function (r) { return r.kind === sim.letter; }), wrong = live.filter(function (r) { return r.kind !== sim.letter; });
+      var p = k.mistake * (0.6 + 0.35 * wrong.length);
+      sim.kidPick = wrong.length && (!right.length || rng() < p) ? rng.pick(wrong) : right[0]; sim.kidPickFor = sim.letter + ':' + sim.letterT; sim.kidTried = false;
+    }
+    var r = sim.kidPick; if (!r || r.kind < 0) { sim.kidPick = undefined; return {}; }
+    if (r.kind !== sim.letter) sim.kidTried = true;
+    return { tap: { x: r.x - r.vx * 0.2 + k.aim * 20 * rng.gauss(), y: r.z - r.vz * 0.2 + k.aim * 20 * rng.gauss() } };
+  }
+  KG.games.harbor = { make: make, kid: kid, maxT: 100 };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script src="/kg-gl.js"></script>
+<script>
+/* Harbor Helper, the pictures: a little harbor seen from above the child's shoulder. Taps are
+   unprojected onto the water (y = 0), so the rules only ever see harbor (x, z). */
+(function () {
+  var G = KG.games.harbor, M4 = KG.M4, R = null, clay = {}, mesh = {}, cam = null, booms = [], words = [], wake = [];
+  var K = G && KG.games.harbor, KINDS = ['duck', 'pig', 'cat', 'frog', 'bunny', 'mouse'], LET = ['D', 'P', 'C', 'F', 'B', 'M'], RAFTC = [[0.85, 0.6, 0.38], [0.8, 0.55, 0.35]];
+  function build(gl) {
+    R = KG.GL(gl); R.loadPack('/kg-art/harbor').then(function (m) { clay = m; }).catch(function () {});
+    var M = R.Mesh;
+    var sea = new M(); sea.box(140, 0.4, 140, [0.22, 0.6, 0.86], M4.trs(0, -0.45, 0)); mesh.sea = R.upload(sea);
+    var beach = new M(); beach.box(60, 1, 6, [0.96, 0.86, 0.6], M4.trs(0, -0.6, -10.5)); beach.box(60, 3, 18, [0.4, 0.72, 0.42], M4.trs(0, -0.6, -20)); mesh.beach = R.upload(beach);
+    var hill = new M(); hill.sphere(1, [0.35, 0.66, 0.42], null, 18, 9); mesh.hill = R.upload(hill);
+    var ball = new M(); ball.sphere(1, [1, 1, 1], null, 10, 7); mesh.ball = R.upload(ball);
+    var ring = new M(); ring.cyl(1, 1, 0.04, [1, 1, 1], null, 28); mesh.ring = R.upload(ring);
+  }
+  function animal(k, m) { var c = clay['animal_' + KINDS[k]]; R.draw(c || mesh.ball, c ? m : M4.mul(m, M4.trs(0, 0.4, 0, 0, 0.4)), { outline: 0.025 }); }
+  function draw(gl, sim, view) {
+    if (!R) build(gl);
+    var t = view.t, asp = view.w / view.h, Dh = Math.max(13.5, 10.2 / (Math.tan(0.45) * asp)), tug = sim.tug;
+    var want = [0, Dh * 0.92, Dh * 0.62 - 0.5], at = [0, 0, -0.9];
+    cam = { e: want, a: at };
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.55, 0.82, 1], fog: [0.7, 0.88, 1], fogR: [40, 100], far: 200, light: [0.45, 0.9, 0.5] });
+    R.draw(mesh.sea, M4.trs(0, Math.sin(t * 0.8) * 0.04, 0), { clay: 1.2 });
+    R.draw(mesh.beach, M4.id(), { clay: 2 });
+    [[-18, -26, 9], [4, -30, 12], [22, -25, 8]].forEach(function (q) { R.draw(mesh.hill, M4.trs(q[0], -1, q[1], 0, q[2] * 1.5, q[2] * 0.6, q[2]), { clay: 1 }); });
+    /* scenery round the edges: rocks, lilies, buoys */
+    [[-11.5, 3, 1.3], [11.8, -2, 1.1], [-12, -4.5, 0.9], [12.5, 4.5, 1.4]].forEach(function (q, i) { if (clay.rock) R.draw(clay.rock, M4.trs(q[0], 0, q[1], i * 1.3, q[2]), { outline: 0.03 }); });
+    [[-10.5, 6.5], [9.5, 7], [-6, 7.6], [10.8, 1.8]].forEach(function (q, i) { if (clay.lily) R.draw(clay.lily, M4.trs(q[0], 0.02, q[1], i, 1.1), { outline: 0.02 }); });
+    [[-9.6, -5.8], [9.6, -5.8]].forEach(function (q) { if (clay.buoy) R.draw(clay.buoy, M4.trs(q[0], Math.sin(t * 2 + q[0]) * 0.08 - 0.15, q[1], 0, 1.2), { outline: 0.025 }); });
+    /* the dock, its letter sign, and the animals already home on the beach */
+    if (clay.dock) R.draw(clay.dock, M4.trs(sim.DOCK.x, 0, sim.DOCK.z, 0, 1.5), { outline: 0.03 });
+    var dockGoal = tug.goal && tug.goal.dock, lp = sim.letter >= 0 ? clay['glyph_' + LET[sim.letter]] : null, fresh = Math.min(1, (sim.t - sim.letterT) * 3);
+    if (lp && sim.endT < 0) R.draw(lp, M4.trs(sim.DOCK.x, 3.7 + Math.sin(t * 2.5) * 0.12, sim.DOCK.z + 0.4, Math.sin(t * 1.3) * 0.15, 2.1 * (0.6 + 0.4 * fresh)), { outline: 0.03, tint: [1.05, 0.82, 0.25] });
+    if (tug.carry >= 0) R.draw(mesh.ring, M4.trs(sim.DOCK.x, 0.03, sim.DOCK.z + 1.6, 0, 2.3 + 0.15 * Math.sin(t * 5), 1, 2.3 + 0.15 * Math.sin(t * 5)), { unlit: true, alpha: 0.5, tint: [1, 0.85, 0.3] });
+    sim.home.forEach(function (k, i) { var x = (i % 2 ? 1 : -1) * (2.8 + Math.floor(i / 2) * 1.6); animal(k, M4.trs(x, Math.abs(Math.sin(t * 4 + i)) * 0.15 - 0.05, -8.6, 0, 1.5)); });
+    /* the rafts and their animals */
+    sim.rafts.forEach(function (r, i) {
+      var bob = Math.sin(r.bob * 2) * 0.06, tilt = Math.sin(r.bob * 1.7) * 0.05, targ = tug.goal && tug.goal.raft === r;
+      R.blob(r.x, 0.01, r.z, 1.35, 0.12);
+      if (clay.raft) R.draw(clay.raft, M4.mul(M4.trs(r.x, bob, r.z, i * 0.7, 2.15), M4.rotZ(tilt)), { outline: 0.025 });
+      if (targ) R.draw(mesh.ring, M4.trs(r.x, 0.05, r.z, 0, 1.25 + 0.1 * Math.sin(t * 6), 1, 1.25 + 0.1 * Math.sin(t * 6)), { unlit: true, alpha: 0.55, tint: [1, 1, 1] });
+      if (r.kind >= 0) { var pop = Math.min(1, r.bob * 3); animal(r.kind, M4.trs(r.x, 0.24 + bob, r.z, Math.sin(t + i) * 0.4, 1.75 * pop)); }
+    });
+    /* the tug, its wake, and its passenger */
+    if (tug.v > 0.5 && Math.random() < 0.6) wake.push({ x: tug.x - Math.sin(tug.yaw) * 1.4, z: tug.z - Math.cos(tug.yaw) * 1.4, a: 0.8 });
+    wake = wake.filter(function (w) { w.a -= 0.012; return w.a > 0; });
+    wake.forEach(function (w) { R.draw(mesh.ring, M4.trs(w.x, 0.02, w.z, 0, 0.3 + (0.8 - w.a) * 1.2, 1, 0.3 + (0.8 - w.a) * 1.2), { unlit: true, alpha: w.a * 0.6, tint: [1, 1, 1] }); });
+    var rock = Math.sin(t * 2.2) * 0.04 + (tug.v > 0.3 ? -0.04 : 0);
+    var tm = M4.mul(M4.trs(tug.x, Math.sin(t * 2) * 0.05, tug.z, tug.yaw, 0.85), M4.rotX(rock));
+    R.blob(tug.x, 0.01, tug.z, 1.3, 0.15);
+    R.draw(clay.tug || mesh.ball, tm, { outline: 0.03 });
+    if (tug.carry >= 0) animal(tug.carry, M4.mul(tm, M4.trs(0, 0.55, -0.9, Math.PI + Math.sin(t * 3) * 0.3, 1.2)));
+    /* events: stars when an animal gets home, a shake when it is the wrong one */
+    sim.events.forEach(function (ev) {
+      if (!ev || ev.kind === undefined) return;
+      var name = KINDS[ev.kind], L = LET[ev.kind];
+      if (ev.got) words.push({ t: t, x: tug.x, z: tug.z, txt: L + ' is for ' + name + '!' });
+      if (ev.nope) words.push({ t: t, x: tug.x, z: tug.z, txt: 'I am a ' + name + '!', c: '#FFFFFF' });
+      if (ev.home) for (var q = 0; q < 16; q++) { var an = q / 16 * Math.PI * 2; booms.push({ x: sim.DOCK.x, y: 1.5, z: sim.DOCK.z + 1, vx: Math.cos(an) * 4, vy: 4 + Math.sin(an) * 2, vz: Math.sin(an) * 2, a: 1 }); }
+    });
+    booms = booms.filter(function (b) { b.a -= 0.02; b.x += b.vx / 60; b.y += b.vy / 60; b.z += b.vz / 60; b.vy -= 9 / 60; return b.a > 0; });
+    booms.forEach(function (b) { R.draw(clay.star || mesh.ball, M4.trs(b.x, b.y, b.z, b.a * 8, 0.6 * b.a + 0.1), { glow: true }); });
+    var c = view.ink; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    words = words.filter(function (w) { return t - w.t < 1.6; });
+    words.forEach(function (w) { var k = (t - w.t) / 1.6, s = R.project([w.x, 2.6 + k * 1.5, w.z]), fs = Math.round(34 * view.dpr * Math.min(1, view.w / 700 + 0.3));
+      c.globalAlpha = 1 - k * k; c.font = '600 ' + fs + 'px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.lineWidth = fs * 0.18; c.strokeStyle = '#0E1B2B';
+      c.strokeText(w.txt, s[0] * c.canvas.width, s[1] * c.canvas.height); c.fillStyle = w.c || '#FFC21A'; c.fillText(w.txt, s[0] * c.canvas.width, s[1] * c.canvas.height); c.globalAlpha = 1; });
+  }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#2F9BFF"/><rect y="0" width="260" height="34" fill="#F6DB9A"/><rect x="104" y="12" width="52" height="30" rx="6" fill="#B07A4F"/>' +
+    '<text x="130" y="36" font-size="24" font-weight="600" text-anchor="middle" fill="#FFC21A" font-family="sans-serif">P</text><ellipse cx="190" cy="104" rx="30" ry="9" fill="#D9A066"/><circle cx="190" cy="88" r="15" fill="#FF9EC0"/><circle cx="184" cy="86" r="2.2" fill="#0E1B2B"/><circle cx="196" cy="86" r="2.2" fill="#0E1B2B"/><ellipse cx="190" cy="93" rx="6" ry="4" fill="#F27BA8"/>' +
+    '<path d="M50 112h60l-8 16H58z" fill="#F0442E"/><rect x="68" y="92" width="22" height="20" rx="4" fill="#FFF6E6"/><rect x="74" y="80" width="8" height="12" fill="#0E1B2B"/></svg>';
+  KG.boot({
+    id: 'harbor', title: 'Harbor Helper', bg: '#2F9BFF', controls: 'tap', webgl: true, overlay: true, art: art,
+    how: 'Look at the letter on the dock. Tap the animal whose name starts with it, then tap the dock to bring it home!',
+    say: 'Look at the letter on the dock. Which animal starts with that letter? Tap it, and the tugboat will fetch it. Then tap the dock to bring it home!',
+    make: G.make, draw: draw,
+    toSim: function (px, py, view) { if (!R || !R.pv) return { x: 99, y: 99 }; var q = R.onPlaneY(px / view.w, py / view.h, 0); return { x: q[0], y: q[1] }; },
+    hud: function (sim) { return [{ svg: '<svg viewBox="0 0 24 24"><path d="M3 15h18l-3 5H6z" fill="#F0442E"/><rect x="8" y="9" width="7" height="6" fill="#FFF6E6"/></svg>', text: sim.home.length + ' / ' + sim.need }, { icon: 'clock', text: Math.max(0, Math.ceil(sim.timeLeft)) }]; },
+    endNote: function (sim, won) { return sim.home.length ? sim.home.map(function (k) { return LET[k] + ' is for ' + KINDS[k]; }).join(', ') + '.' : ''; },
+    onEvent: function (ev, sim) { KG.play(ev.s === 'letter' ? 'tick' : ev.s || ev, ev.home);
+      if (ev.s === 'letter') KG.say('Find the animal that starts with ' + LET[ev.kind] + '!');
+      else if (ev.got) KG.say(LET[ev.kind] + ' is for ' + KINDS[ev.kind] + '!');
+      else if (ev.nope) KG.say("I'm a " + KINDS[ev.kind] + '!'); }
+  });
+})();
+</script>
+</body>
+</html>
