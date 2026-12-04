@@ -106,11 +106,23 @@
     mesh.sky = R.upload(sky);
     var knoll = new M(); knoll.sphere(1, [0.38, 0.72, 0.42], null, 32, 14); mesh.knoll = R.upload(knoll);
     var hill = new M(); hill.sphere(1, [0.32, 0.6, 0.42], null, 18, 9); mesh.hill = R.upload(hill);
-    var pad = new M(); pad.cyl(1.25, 1.35, 0.3, [0.85, 0.65, 0.42], null, 28); mesh.pad = R.upload(pad);
+    /* a Chladni plate under the tower (after FluidTA's Chladni page): a square brass plate, free edges, sand
+       grains doing a random walk whose step is how much the plate moves there, so they settle on the still
+       lines. w(x, y) = cos(n pi x) cos(m pi y) + s cos(m pi x) cos(n pi y). One sand picture per mode. */
+    var pad = new M(); pad.box(3.6, 0.3, 3.6, [0.24, 0.27, 0.4], M4.trs(0, 0.15, 0)); mesh.pad = R.upload(pad);
+    var rs = 12345, rnd = function () { rs = (rs * 1103515245 + 12345) >>> 0; return rs / 4294967296; };
+    mesh.sand = CHLADNI.map(function (md) {
+      var sm = new M(), P = Math.PI;
+      for (var g = 0; g < 520; g++) { var x = rnd(), y = rnd();
+        for (var st = 0; st < 180; st++) { var w = Math.cos(md[0] * P * x) * Math.cos(md[1] * P * y) + md[2] * Math.cos(md[1] * P * x) * Math.cos(md[0] * P * y), a = rnd() * P * 2, k = 0.025 * Math.abs(w);
+          x = KG.clamp(x + Math.cos(a) * k, 0, 1); y = KG.clamp(y + Math.sin(a) * k, 0, 1); }
+        sm.box(0.06, 0.03, 0.06, [1, 0.97, 0.88], M4.trs((x - 0.5) * 3.4, 0.015, (y - 0.5) * 3.4)); }
+      return R.upload(sm); });
     var ball = new M(); ball.sphere(1, [1, 1, 1], null, 10, 7); mesh.ball = R.upload(ball);
     var rope = new M(); rope.box(0.05, 1, 0.05, [1, 1, 1], M4.trs(0, 0.5, 0)); mesh.rope = R.upload(rope);
     var cl = new M(); [[0, 0, 0, 1], [0.95, -0.15, 0.2, 0.72], [-0.95, -0.2, 0, 0.68], [0.35, 0.42, -0.1, 0.7]].forEach(function (q) { cl.sphere(q[3], [1, 1, 1], M4.trs(q[0], q[1], q[2]), 12, 8); }); mesh.cloud = R.upload(cl);
   }
+  var CHLADNI = [[1, 2, 1], [2, 3, -1], [1, 3, 1], [3, 4, -1], [2, 4, 1], [1, 4, -1], [3, 5, 1], [2, 5, -1], [4, 5, 1]], plate = { h: -1, prev: 0, t0: -9 };
   function block(k, m, opt) { var L = LOOK[k], mdl = clay[L.shape]; R.draw(mdl || mesh.ball, mdl ? m : M4.mul(m, M4.trs(0, 0.5, 0, 0, 0.5)), Object.assign({ outline: 0.025, tint: L.c, clay: 5 }, opt || {})); }
   function digits(n, x, y, z, s, tint) { var str = String(n), w = 0.62 * s; for (var i = 0; i < str.length; i++) { var g = clay['glyph_' + str[i]]; if (g) R.draw(g, M4.trs(x + (i - (str.length - 1) / 2) * w, y, z, 0, s), { outline: 0.025, tint: tint }); } }
   function draw(gl, sim, view) {
@@ -125,7 +137,13 @@
     [[-40, -70, 22], [10, -80, 30], [45, -64, 20], [-14, -50, 12]].forEach(function (q) { R.draw(mesh.hill, M4.trs(q[0], -q[2] * 0.75 - 2, q[1] - 30, 0, q[2] * 1.4, q[2], q[2]), { clay: 1 }); });
     [[-18, 13, -40, 3.2], [16, 17, -46, 4], [3, 22, -55, 3.5], [-30, 22, -60, 4.5]].forEach(function (q, k) { R.draw(mesh.cloud, M4.trs(q[0] + Math.sin(t * 0.1 + k) * 2, q[1], q[2], 0, q[3], q[3] * 0.65, q[3]), { clay: 2, tint: [1.12, 1.12, 1.16] }); });
     R.draw(mesh.knoll, M4.trs(0, -2.2, -1, 0, 9, 2.2, 6), { clay: 2 });
-    R.draw(mesh.pad, M4.trs(0, -0.3, 0), { clay: 4, outline: 0.03 });
+    /* each landing rings the plate: it buzzes, the old sand figure scatters, the next one gathers */
+    if (h !== plate.h) { plate.prev = plate.h < 0 ? h : plate.h; plate.h = h; plate.t0 = plate.h === 0 ? -9 : t; }
+    var pk = KG.clamp((t - plate.t0) / 0.9, 0, 1), buzz = (1 - pk) * 0.025 * Math.sin(t * 70);
+    R.draw(mesh.pad, M4.trs(0, -0.3 + buzz, 0), { clay: 4, outline: 0.03 });
+    var sa = mesh.sand[plate.h % mesh.sand.length], sb = mesh.sand[plate.prev % mesh.sand.length];
+    if (pk < 1 && sb !== sa) R.draw(sb, M4.trs(0, buzz, 0, 0, 1 + (1 - pk) * 0, 1, 1), { alpha: 1 - pk, unlit: true });
+    R.draw(sa, M4.trs(0, buzz, 0), { alpha: pk, unlit: true });
     /* the tower, each block landing with a little squash, and the count beside it */
     sim.stack.forEach(function (b, k) { var a = sim.t - b.land, sq = a < 0.25 ? 1 - Math.sin(a / 0.25 * Math.PI) * 0.18 : 1;
       block(b.k, M4.trs(b.x, k, 0, 0, 1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)));
@@ -143,6 +161,7 @@
     sim.tumbles.forEach(function (b) { block(b.k, M4.mul(M4.trs(b.x, b.y + 0.5, 0), M4.mul(M4.rotZ(b.rot), M4.trs(0, -0.5, 0)))); });
     /* a roof and a pom cheering when the tower is done */
     if (sim.won && clay.block_triangle) { var dy = Math.max(0, 1 - (sim.t - sim.endT + 1.6) * 3) * 3; R.draw(clay.block_triangle, M4.trs(sim.cx(), h - 0.17 + dy, 0, 0, 1.15), { outline: 0.025, tint: [0.55, 0.36, 0.96] }); }
+    if (sim.won) R.gem(M4.trs(sim.cx(), h + 1.5 + Math.sin(t * 2) * 0.15 + Math.max(0, 1 - (sim.t - sim.endT + 1.6) * 3) * 3, 0, t * 0.8, 0.55), R.gemU(t, 0));
     if (clay.pom) R.draw(clay.pom, M4.trs(2.4, Math.abs(Math.sin(t * (sim.won ? 8 : 2))) * (sim.won ? 0.6 : 0.1), 1.2, -0.5, 0.9), { outline: 0.025 });
     sim.events.forEach(function (ev) { if (ev && (ev.s === 'coin' || ev.s === 'star')) { var b = sim.stack[sim.stack.length - 1]; for (var q = 0; q < (ev.s === 'star' ? 18 : 8); q++) { var an = q / 18 * Math.PI * 2; booms.push({ x: b.x + Math.cos(an) * 0.6, y: h - 0.9, vx: Math.cos(an) * 3, vy: Math.abs(Math.sin(an)) * 3 + 1, a: 1, c: ev.s === 'star' ? [1, 0.82, 0.2] : [1, 1, 1] }); } words.push({ t: t, txt: String(h), x: b.x, y: h }); } });
     booms = booms.filter(function (b) { b.a -= 0.03; b.x += b.vx / 60; b.y += b.vy / 60; b.vy -= 8 / 60; return b.a > 0; });

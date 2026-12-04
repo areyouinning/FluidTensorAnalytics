@@ -180,7 +180,7 @@
     }
     Object.keys(sim.dots).forEach(function (k) {
       var a = k.split(','), x = +a[0], y = +a[1], v = sim.dots[k], X = wx(sim, x), Z = wz(sim, y);
-      if (v === 2) { var p = 1 + 0.12 * Math.sin(t * 5); R.draw(clay.acorn || mesh.berry, M4.trs(X, 0.05 + Math.abs(Math.sin(t * 3)) * 0.12, Z, t * 1.5, (clay.acorn ? 1.3 : 1.6) * p), { outline: 0.02, tint: [1.15, 1.1, 0.9] }); }
+      if (v === 2) { var p = 1 + 0.08 * Math.sin(t * 5); R.gem(M4.trs(X, 0.45 + Math.abs(Math.sin(t * 3)) * 0.12, Z, t * 1.2, 0.3 * p), R.gemU(t * 1.6, X + Z)); }
       else R.draw(clay['berry' + ((x * 3 + y) % 3)] || mesh.berry, M4.trs(X, 0.02 + Math.sin(t * 3 + x + y * 2) * 0.04, Z, x + y, 1.15), { outline: 0.015 });
     });
     sim.bugs.forEach(function (b, i) {
@@ -208,7 +208,7 @@
     '<g transform="translate(36 75)"><ellipse rx="18" ry="20" fill="#FF4F9A"/><ellipse cy="-16" rx="11" ry="7" fill="#0E1B2B"/><circle cx="-4" cy="-17" r="3.5" fill="#fff"/><circle cx="5" cy="-17" r="3.5" fill="#fff"/></g></svg>';
   KG.boot({
     id: 'berry', title: 'Berry Dash', bg: '#2B1E5C', controls: 'dpad', webgl: true, overlay: true, art: art,
-    how: 'Eat berries till the counter says zero. Dodge the beetles! A golden acorn makes them dizzy.',
+    how: 'Eat berries till the counter says zero. Dodge the beetles! A magic gem makes them dizzy.',
     make: G.make, draw: draw,
     hud: function (sim) { return [{ icon: 'heart', text: sim.hearts }, { svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="#E8344E"/><circle cx="9" cy="10" r="2.4" fill="#fff" opacity=".7"/><ellipse cx="15" cy="5" rx="4" ry="2" fill="#1E9E5A"/></svg>', text: sim.left }]; },
     onEvent: function (ev, sim) { var s = ev.s || ev; KG.play(s, ev.k); if ((s === 'coin' || s === 'boost') && sim.left > 0 && sim.left <= 5) KG.say(sim.left + (sim.left === 1 ? ' berry left!' : ' berries left!')); if (s === 'coin' || s === 'boost') fx.push({ x: sim.p.x, y: sim.p.y, a: 1, c: s === 'boost' ? [1.3, 1.1, 0.5] : [1.2, 1.2, 1.2] }); }

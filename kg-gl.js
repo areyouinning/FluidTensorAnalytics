@@ -166,7 +166,7 @@
         gl.uniform1f(U.uAlpha, opt.alpha == null ? 1 : opt.alpha); gl.uniform1f(U.uClay, opt.clay == null ? (g.idx ? 9 : 0) : opt.clay); gl.uniform1f(U.uBaked, g.idx ? 1 : 0); gl.uniform1f(U.uGlow, opt.glow ? 1 : 0);
         if (opt.alpha != null && opt.alpha < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
         gl.bindVertexArray(g.vao); if (opt.noCull) gl.disable(gl.CULL_FACE);
-        gl.uniform1f(U.uHullOn, 0); gl.uniform1f(U.uHull, 0); gl.cullFace(gl.BACK); drawG(g);
+        gl.uniform1f(U.uHullOn, 0); gl.uniform1f(U.uHull, 0); gl.cullFace(gl.BACK); if (!opt.hullOnly) drawG(g);
         if (opt.outline) { gl.uniform1f(U.uHullOn, 1); gl.uniform1f(U.uHull, opt.outline); gl.cullFace(gl.FRONT); drawG(g); gl.cullFace(gl.BACK); }
         if (opt.alpha != null && opt.alpha < 1) { gl.disable(gl.BLEND); gl.depthMask(true); }
         if (opt.noCull) gl.enable(gl.CULL_FACE);
@@ -176,6 +176,60 @@
     var shadow = new Mesh(); for (var i = 0; i < 24; i++) { var a = i / 24 * Math.PI * 2, b = (i + 1) / 24 * Math.PI * 2; shadow.tri([0, 0, 0], [Math.cos(b), 0, Math.sin(b)], [Math.cos(a), 0, Math.sin(a)], [0, 0, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]); }
     R.shadow = R.upload(shadow);
     R.sphere = R.upload(new Mesh().sphere(1, [1, 1, 1]));
+    /* The Dive orb (dive/dive.js) in clay: one solid that breathes between an icosahedron and a
+       dodecahedron, the dual pair. It is the intersection of 32 half-spaces; sliding the 20
+       icosahedron planes out while the 12 dodecahedron planes slide in passes through the truncated
+       and rectified shapes between. Built exactly here, at 25 steps of u, by intersecting the planes
+       three at a time and keeping the corners that every plane allows. Each step has the icosahedron
+       faces and the dodecahedron faces as separate meshes, so they take their own colors (in Dive a
+       kids' page is Play green on the icosahedron, Kids yellow on the dodecahedron), plus a hull with
+       round normals for the ink outline. R.gem(matrix, u, colA, colB, opt), u in 0..1, radius ~1. */
+    var GEM = null, GEM_A = [0.24, 0.75, 0.48], GEM_B = [1, 0.82, 0.25];
+    function gemBuild() {
+      var PHI = (1 + Math.sqrt(5)) / 2, ICO = [], DOD = [], s, c, x, y, z;
+      for (s = -1; s <= 1; s += 2) for (c = -1; c <= 1; c += 2) ICO.push([0, s, c * PHI], [s, c * PHI, 0], [c * PHI, 0, s]);
+      for (x = -1; x <= 1; x += 2) for (y = -1; y <= 1; y += 2) for (z = -1; z <= 1; z += 2) DOD.push([x, y, z]);
+      for (s = -1; s <= 1; s += 2) for (c = -1; c <= 1; c += 2) { var b0 = s / PHI, c0 = c * PHI; DOD.push([0, b0, c0], [b0, c0, 0], [c0, 0, b0]); }
+      ICO = ICO.map(norm); DOD = DOD.map(norm);
+      function dot(p, q) { return p[0] * q[0] + p[1] * q[1] + p[2] * q[2]; }
+      var steps = [];
+      for (var st = 0; st <= 24; st++) {
+        var u = st / 24, da = 0.7947 + (1.09 - 0.7947) * u, db = 1.0 + (0.86 - 1.0) * u;
+        var PL = DOD.map(function (n) { return { n: n, d: da, k: 0, p: [] }; }).concat(ICO.map(function (n) { return { n: n, d: db, k: 1, p: [] }; }));
+        for (var i = 0; i < 32; i++) for (var j = i + 1; j < 32; j++) {
+          for (var k = j + 1; k < 32; k++) {
+            var A = PL[i], B = PL[j], C = PL[k], bc = cross(B.n, C.n), det = dot(A.n, bc); if (Math.abs(det) < 1e-9) continue;
+            var ca = cross(C.n, A.n), ab = cross(A.n, B.n), q = [0, 1, 2].map(function (e) { return (A.d * bc[e] + B.d * ca[e] + C.d * ab[e]) / det; });
+            var ok = true; for (var m = 0; m < 32 && ok; m++) if (dot(PL[m].n, q) > PL[m].d + 1e-6) ok = false;
+            if (!ok) continue;
+            [A, B, C].forEach(function (P) { if (!P.p.some(function (r) { return Math.abs(r[0] - q[0]) + Math.abs(r[1] - q[1]) + Math.abs(r[2] - q[2]) < 1e-5; })) P.p.push(q); });
+          }
+        }
+        var mA = new Mesh(), mB = new Mesh(), mH = new Mesh();
+        PL.forEach(function (P) {
+          if (P.p.length < 3) return;
+          var c = [0, 0, 0]; P.p.forEach(function (q) { c[0] += q[0] / P.p.length; c[1] += q[1] / P.p.length; c[2] += q[2] / P.p.length; });
+          var e1 = norm([P.p[0][0] - c[0], P.p[0][1] - c[1], P.p[0][2] - c[2]]), e2 = cross(P.n, e1);
+          var o = P.p.slice().sort(function (p, q) { var a1 = Math.atan2(dot([p[0] - c[0], p[1] - c[1], p[2] - c[2]], e2), dot([p[0] - c[0], p[1] - c[1], p[2] - c[2]], e1)), a2 = Math.atan2(dot([q[0] - c[0], q[1] - c[1], q[2] - c[2]], e2), dot([q[0] - c[0], q[1] - c[1], q[2] - c[2]], e1)); return a1 - a2; });
+          var tgt = P.k ? mB : mA;
+          for (var t = 1; t < o.length - 1; t++) {
+            tgt.tri(o[0], o[t], o[t + 1], [1, 1, 1], P.n, P.n, P.n);
+            mH.tri(o[0], o[t], o[t + 1], [1, 1, 1], norm(o[0]), norm(o[t]), norm(o[t + 1]));
+          }
+        });
+        steps.push({ a: mA.p.length ? R.upload(mA) : null, b: mB.p.length ? R.upload(mB) : null, h: R.upload(mH) });
+      }
+      return steps;
+    }
+    R.gem = function (m, u, colA, colB, opt) {
+      if (!GEM) GEM = gemBuild();
+      opt = opt || {}; var g = GEM[Math.round(Math.max(0, Math.min(1, u)) * 24)], base = { clay: opt.clay == null ? 2.5 : opt.clay, glow: opt.glow, unlit: opt.unlit, alpha: opt.alpha };
+      if (opt.outline !== 0) R.draw(g.h, m, { outline: opt.outline || 0.035, hullOnly: true });
+      if (g.a) R.draw(g.a, m, Object.assign({ tint: colA || GEM_A }, base));
+      if (g.b) R.draw(g.b, m, Object.assign({ tint: colB || GEM_B }, base));
+    };
+    /* the breath every gem shares: u from 0 to 1 and back, offset per gem */
+    R.gemU = function (t, ph) { return 0.5 - 0.5 * Math.cos(t * 0.9 + (ph || 0)); };
     /* screen <-> world. px, py in canvas pixels (CSS px x dpr / view scale handled by caller via fractions). */
     R.ray = function (fx, fy) { /* fx, fy in 0..1 across the canvas */
       if (!R.ipv) R.ipv = M4.inv(R.pv);

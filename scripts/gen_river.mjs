@@ -57,7 +57,14 @@ range(0, 40).forEach(n => pieced.push('You have ' + n + ' stars!'));
 // Harbor Helper: letters and animals
 const ANIMALS = ['duck', 'pig', 'cat', 'frog', 'bunny', 'mouse'];
 ANIMALS.forEach(a => { const L = a[0].toUpperCase(); whole.push('Find the animal that starts with ' + L + '!', L + ' is for ' + a + '!', "I'm a " + a + '!'); });
-// Rocket Rings and Tower Tumble say bare numbers, which are in the bank below
+// Rocket Rings: Gus the plus and Linus the minus ask; a hit says the answer, a miss says the sum
+for (let a = 0; a <= 15; a++) for (let b = 1; b <= 3; b++) {
+  if (a + b <= 15) pieced.push('Gus says: ' + a + ' plus ' + b + '!', a + ' plus ' + b + ' is ' + (a + b) + '.');
+  if (a - b >= 0) pieced.push('Linus says: ' + a + ' minus ' + b + '!', a + ' minus ' + b + ' is ' + (a - b) + '.');
+}
+// Party Island: Gus's and Linus's pads
+pieced.push('Gus says: plus 3!', 'Linus says: minus 1 star!');
+// Rocket Rings and Tower Tumble also say bare numbers, which are in the bank below
 range(0, 400).forEach(n => { spoken[String(n)] = String(n); });
 
 // ---------------- what to record ----------------

@@ -885,7 +885,36 @@ def palm():
     return o
 
 
+def gus():
+    """Gus the plus: a chunky green plus with mitten hands, little feet and a curl on top."""
+    G, z = srgb("#22B45E"), 0.8
+    o = [box((0, 0, z), (0.4, 0.4, 1.25), G, 0.16), box((0, 0, z), (1.25, 0.4, 0.4), G, 0.16)]
+    o += eye((-0.1, -0.2, z + 0.12), 0.085) + eye((0.1, -0.2, z + 0.12), 0.085)
+    o.append(arc((0, -0.205, z - 0.06), 0.09, math.pi * 1.1, math.pi * 1.9, 0.022, INK, plane="xz"))
+    o += [ball((-0.17, -0.2, z - 0.03), 0.045, PINK, wob=0), ball((0.17, -0.2, z - 0.03), 0.045, PINK, wob=0)]
+    o += [ball((-0.68, 0, z), 0.13, WHITE), ball((0.68, 0, z), 0.13, WHITE)]
+    o += [ball((-0.12, -0.06, 0.08), 0.1, srgb("#16804A"), (1, 1.35, 0.7)), ball((0.12, -0.06, 0.08), 0.1, srgb("#16804A"), (1, 1.35, 0.7))]
+    o.append(snake([(0, 0, z + 0.62), (0.06, -0.02, z + 0.76), (-0.04, -0.02, z + 0.84), (0.02, 0, z + 0.78)], 0.035, srgb("#16804A")))
+    return o
+
+
+def linus():
+    """Linus the minus: a long, low purple bar on stubby legs, mittens at both ends, a calm smile."""
+    P, z = srgb("#8B5CF6"), 0.5
+    o = [box((0, 0, z), (1.45, 0.4, 0.4), P, 0.17)]
+    o += eye((-0.12, -0.2, z + 0.06), 0.08) + eye((0.12, -0.2, z + 0.06), 0.08)
+    o.append(arc((0, -0.205, z - 0.08), 0.1, math.pi * 1.15, math.pi * 1.85, 0.02, INK, plane="xz"))
+    o += [ball((-0.24, -0.2, z - 0.05), 0.045, PINK, wob=0), ball((0.24, -0.2, z - 0.05), 0.045, PINK, wob=0)]
+    o += [ball((-0.8, 0, z), 0.13, WHITE), ball((0.8, 0, z), 0.13, WHITE)]
+    for x in (-0.42, 0.42):
+        o.append(cyl((x, 0, 0.18), 0.08, 0.24, srgb("#6A3FD0")))
+        o.append(ball((x, -0.05, 0.06), 0.1, srgb("#5B33B8"), (1, 1.35, 0.7)))
+    o += [ball((-0.5, 0.0, z + 0.2), 0.05, srgb("#B79BFF")), ball((0.5, 0.0, z + 0.2), 0.05, srgb("#B79BFF"))]
+    return o
+
+
 MODELS.update({
+    "gus": gus, "linus": linus,
     "pip": lambda: hedgehog(0), "bugdizzy": lambda: beetle(BLUE, True, 0), "acorn": acorn,
     "jar": jar, "drop": drop, "frog": frog, "waterballoon": water_balloon, "die": die, "basket": basket, "palm": palm,
     "firefly0": lambda: firefly(0), "firefly1": lambda: firefly(1),
@@ -910,12 +939,12 @@ LETTERS = ["glyph_" + c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
 PACKS = {   # one file per game, so a page fetches only its own clay
     "hop": ["pom", "island", "puff", "star", "tree", "lolly"] + DIGITS,
     "race": ["kart0", "kart1", "kart2", "kart3", "star", "tree", "lolly"] + DIGITS,
-    "rocket": ["rocket", "flame", "ring", "star", "puff"] + DIGITS,
+    "rocket": ["rocket", "flame", "ring", "star", "puff", "gus", "linus"] + DIGITS,
     "tower": ["block_square", "block_circle", "block_triangle", "star", "pom"] + DIGITS,
     "berry": ["pip", "bug0", "bug1", "bug2", "bug3", "bugdizzy", "berry0", "berry1", "berry2", "acorn", "hedge0", "hedge1", "hedge2", "star"],
     "maze": ["firefly0", "firefly1", "jar", "drop", "moss0", "moss1", "star"] + DIGITS,
     "splash": ["critter0", "critter1", "critter2", "critter3", "frog", "waterballoon", "star", "glyph_C", "glyph_B", "glyph_F"],
-    "party": ["pal0", "pal1", "pal2", "pal3", "fruit0", "fruit1", "fruit2", "fruit3", "balloon0", "balloon1", "balloon2", "balloon3", "star", "die", "basket", "palm"] + DIGITS,
+    "party": ["pal0", "pal1", "pal2", "pal3", "fruit0", "fruit1", "fruit2", "fruit3", "balloon0", "balloon1", "balloon2", "balloon3", "star", "die", "basket", "palm", "gus", "linus"] + DIGITS,
     "harbor": ["tug", "raft", "dock", "rock", "lily", "buoy", "star"] + ["animal_" + a for a in ("duck", "pig", "cat", "frog", "bunny", "mouse")] + LETTERS,
 }
 
@@ -943,10 +972,12 @@ def models():
     """Vertex: 3 x f32 position, 3 x i8 normal + pad, 4 x u8 (sRGB color with AO, emissive flag) = 20 bytes.
     Indices u16. Writes kg-art/<pack>.bin + <pack>.json."""
     built = {}
-    need = [n for n in MODELS if any(n in v for v in PACKS.values())]
+    only = [a.split('=', 1)[1].split(',') for a in ARGS if a.startswith('--packs=')]
+    packs = {k: v for k, v in PACKS.items() if not only or k in only[0]}
+    need = [n for n in MODELS if any(n in v for v in packs.values())]
     for name in need:
         built[name] = build_model(name)
-    for pack, names in PACKS.items():
+    for pack, names in packs.items():
         vbytes, ibytes, index, vbase, ibase = bytearray(), bytearray(), {}, 0, 0
         for name in names:
             vb, I, nv, bounds = built[name]
