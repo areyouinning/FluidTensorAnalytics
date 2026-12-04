@@ -58,8 +58,13 @@
   KG.play = function (name, arg) { if (KG.sfx[name]) KG.sfx[name](arg); };
 
   /* say it out loud: Paul reads pictures, not sentences yet */
+  /* River, the recorded ElevenLabs voice (/fta-voice.js plays /audio/river/), when the line is in
+     the bank; FTAVoice itself falls back to the device voice for a line it cannot play whole. */
+  if (!window.FTAVoice && document.head) { var vs = document.createElement('script'); vs.src = '/fta-voice.js'; document.head.appendChild(vs); }
   KG.say = function (text) {
-    if (muted || !window.speechSynthesis) return;
+    if (muted) return;
+    if (window.FTAVoice) { window.FTAVoice.say(text); return; }
+    if (!window.speechSynthesis) return;
     try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.pitch = 1.15; speechSynthesis.speak(u); } catch (e) {}
   };
 

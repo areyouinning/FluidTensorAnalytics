@@ -347,7 +347,11 @@
     hud: function (sim) { var fs = ['You', 'Fox', 'Bunny', 'Bear'];
       return sim.players.map(function (p, i) { return { svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="9" fill="' + COL[i][0] + '" stroke="' + COL[i][1] + '" stroke-width="2"/><circle cx="9" cy="12" r="1.4" fill="#0E1B2B"/><circle cx="15" cy="12" r="1.4" fill="#0E1B2B"/></svg>', text: p.stars }; }); },
     endNote: function (sim, won) { var st = sim.standing(); return won ? 'You got the most stars!' : 'You came ' + ['', '1st', '2nd', '3rd', '4th'][st] + '.'; },
-    onEvent: function (ev) { KG.play(ev.s || ev, ev.k); }
+    onEvent: function (ev, sim) { KG.play(ev.s || ev, ev.k);
+      /* counting out loud: his own hops, and his stars when he lands on one */
+      if (sim.turn === 0 && ev === 'dice') sim._hops = 0;
+      if (sim.turn === 0 && ev === 'tick' && sim.phase !== 'mini') { sim._hops = (sim._hops || 0) + 1; KG.say(String(sim._hops)); }
+      if (sim.turn === 0 && ev === 'star' && sim.phase === 'landed') KG.say(sim.players[0].stars === 1 ? 'You have 1 star!' : 'You have ' + sim.players[0].stars + ' stars!'); }
   });
   /* the basket follows a finger */
   var cv = document.querySelector('canvas.kg-world');

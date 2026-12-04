@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kiddo's Games | FluidTA</title>
-<meta name="description" content="Six games for a five-year-old that get harder as he gets better, so he wins about four times in five.">
+<meta name="description" content="Nine games for a five-year-old that get harder as he gets better, so he wins about four times in five.">
 <link rel="stylesheet" href="/kg-kit.css">
 <script src="/fta.js" data-guest="kids" defer></script>
 <script src="/thumbs.js" defer></script>
@@ -39,7 +39,8 @@
   <details class="grown">
     <summary>For grown-ups: how the levels work</summary>
     <p>Each game has a dial from level 1 to 10. A win nudges it up a little and a loss drops it four times as far, so it settles where he wins about four rounds in five (a weighted staircase). Levels are kept in this browser only. Every game was tuned by playing thousands of rounds with a simulated precocious five-year-old (reaction about a third of a second, a wobbly aim, the odd look away), and checked against a younger and an older child so the dial has room both ways.</p>
-    <p><button type="button" id="reset">Start all six back at level 3</button></p>
+    <p>Some games teach a little on the side: Rocket Rings counts (by twos at the top levels), Tower Tumble stacks color patterns and counts the floors, Harbor Helper matches first letters to animals, and Party Island counts the hops.</p>
+    <p><button type="button" id="reset">Start all nine back at level 3</button></p>
   </details>
 </main>
 <script src="/kg-core.js"></script>
@@ -47,7 +48,8 @@
 (function () {
   var GAMES = [
     ['berry', '/kg-berry.html', 'kgberry', 'Berry Dash'], ['hop', '/kg-hop.html', 'kghop', 'Sky Hop'], ['splash', '/kg-splash.html', 'kgsplash', 'Splash Shot'],
-    ['race', '/kg-race.html', 'kgrace', 'Puddle Racers'], ['maze', '/kg-maze.html', 'kgmaze', 'Firefly Maze'], ['party', '/kg-party.html', 'kgparty', 'Party Island']];
+    ['race', '/kg-race.html', 'kgrace', 'Puddle Racers'], ['maze', '/kg-maze.html', 'kgmaze', 'Firefly Maze'], ['party', '/kg-party.html', 'kgparty', 'Party Island'],
+    ['rocket', '/kg-rocket.html', 'kgrocket', 'Rocket Rings'], ['tower', '/kg-tower.html', 'kgtower', 'Tower Tumble'], ['harbor', '/kg-harbor.html', 'kgharbor', 'Harbor Helper']];
   function dial(id) { try { var s = JSON.parse(localStorage.getItem('kg:' + id)); if (s && typeof s.d === 'number') return s; } catch (e) {} return KG.newDial(); }
   function render() {
     document.getElementById('games').innerHTML = GAMES.map(function (g) {

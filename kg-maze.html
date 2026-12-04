@@ -159,7 +159,7 @@
     how: 'Fly Glim to the glowing jar before the lantern runs out. Blue drops add more light.',
     make: G.make, draw: draw,
     hud: function (sim) { return [{ icon: 'clock', text: Math.ceil(sim.lamp) }]; },
-    onEvent: function (ev) { if (ev === 'tick') KG.sfx.tick(); else KG.play(ev); }
+    onEvent: function (ev, sim) { if (ev === 'tick') { KG.sfx.tick(); sim._steps = (sim._steps || 0) + 1; if (sim._steps % 10 === 0) KG.say(sim._steps + ' steps!'); } else KG.play(ev); }
   });
 })();
 </script>

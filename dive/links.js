@@ -75,12 +75,10 @@ export const LINKS = [
   ['wind-twin', 'peak-finder-v3', 'Naming the Front Range peaks', 'linked'],
   ['reservoir-optimization-complete', 'reservoir-optimization-moo', 'The same reservoir, more goals'],
   ['hydrograph-synth', 'optimal-channel-networks', 'Rain running down a river network'],
-  ['hydrograph-synth', 'kiddos-cloud', 'Rain becoming streamflow'],
   // the kids' games
-  ['kiddos-cloud', 'rally', 'Monster trucks'],
-  ['kiddos-cloud', 'truck-lab', 'Trucks that kids drive'],
-  ['rally', 'sound-it-out', 'The same voice and letter sounds', 'linked'],
-  ['kiddo-puzzles', 'sound-it-out', 'The same voice reads aloud', 'linked'],
-  ['rally', 'math-scramble', 'Math practice as a game'],
-  ['kiddos-cloud', 'kiddo-puzzles', 'Puzzles for young players'],
+  ['kg-race', 'kg-hop', 'Clay worlds made in Blender'],
+  ['kg-rocket', 'math-scramble', 'Counting as a game'],
+  ['kg-maze', 'kg-berry', 'A maze to find your way through'],
+  ['kg-harbor', 'kg-splash', 'First letters: C is for cat'],
+  ['kg-tower', 'kg-party', 'Counting up as you play'],
 ];

@@ -265,9 +265,10 @@
     how: 'Steer left and right. Drive over the orange arrows to zoom! Come first after two laps.',
     make: G.make, draw: draw,
     hud: function (sim) { var lap = Math.min(sim.laps, Math.max(1, Math.floor(sim.me.prog / sim.LEN) + 1));
+      if (!sim.idle && sim._lap !== lap) { if (sim._lap) KG.say('Last lap! You are in ' + ['', 'first', 'second', 'third', 'fourth'][sim.place()] + ' place!'); sim._lap = lap; }
       return [{ icon: 'trophy', text: ord(sim.place()) }, { icon: 'flag', text: lap + '/' + sim.laps }].concat(sim.t < 0 && !sim.idle ? [{ icon: 'clock', text: Math.ceil(-sim.t) }] : []); },
     endNote: function (sim, won) { return won ? '' : 'You came ' + ord(sim.me.place) + '.'; },
-    onEvent: function (ev) { KG.play(ev); }
+    onEvent: function (ev, sim) { KG.play(ev); if (ev === 'tick' && sim.t < 0 && sim.lastCount <= 3) KG.say(String(sim.lastCount)); if (ev === 'boost' && sim.t < 0.1) KG.say('Go!'); }
   });
 })();
 </script>
