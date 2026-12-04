@@ -13,16 +13,25 @@
 <script id="core">
 /* Splash Shot, the rules. The field is 1000 x 600; the frog throws from (500, 590).
    d = 0: big, slow critters, quick throws, lots of spare balloons. d = 1: small ones that zigzag,
-   slower throws you have to lead, and few spares. Pop twelve to win. */
+   slower throws you have to lead, and few spares. Pop twelve to win.
+   The way you throw grows with the level: levels 1 to 3 tap where to throw; 4 and 5 pull back a slingshot
+   (pull anywhere, let go: the further you pull, the further it flies, opposite the pull); 6 to 8 draw a bow,
+   the same pull but the arrow flies fast and flat and must hit closer; 9 and 10 throw darts at a board that
+   drifts side to side: bullseye 3, middle ring 2, outer ring 1, and twelve points wins. */
 (function () {
   var KG = window.KG, FW = 1000, FH = 600, NEED = 12;
   function make(d, seed) {
-    var rng = KG.rng(seed);
+    var rng = KG.rng(seed), mode = d < 0.25 ? 'throw' : d < 0.5 ? 'sling' : d < 0.75 ? 'bow' : 'darts', dd = mode === 'darts' ? (d - 0.75) / 0.25 : 0;
+    /* each way of throwing starts gentle and ramps up across its own levels: e is the old 0..1 difficulty */
+    var loc = KG.clamp((d - { throw: 0, sling: 0.25, bow: 0.5, darts: 0.75 }[mode]) / 0.25, 0, 1), RAMP = { throw: [-0.25, 0.5], sling: [-0.2, 0.3], bow: [-0.05, 0.4], darts: [0, 1] }[mode], e = KG.lerp(RAMP[0], RAMP[1], loc);
     var sim = {
+      mode: mode, fireAt: null, pull: null, pad: mode === 'bow' ? 12 : 24, darts: [],
       d: d, FW: FW, FH: FH, t: 0, events: [], done: false, won: false, need: NEED, hits: 0,
-      ammo: NEED + Math.round(KG.lerp(12, 3, d)), targets: [], shots: [], splashes: [], reload: 0, spawnT: 0.3, rng: rng,
-      r: KG.lerp(64, 32, d), speed: KG.lerp(45, 170, d), zig: KG.lerp(0, 55, d), flight: KG.lerp(0.22, 0.48, d), maxOn: 2, timeLeft: 60,
+      ammo: mode === 'darts' ? 8 + Math.round(KG.lerp(4, 0, dd)) : NEED + Math.round(KG.lerp(12, 3, e)), targets: [], shots: [], splashes: [], reload: 0, spawnT: 0.3, rng: rng,
+      r: mode === 'darts' ? KG.lerp(125, 85, dd) : KG.lerp(64, 32, e), speed: mode === 'darts' ? KG.lerp(70, 190, dd) : Math.max(25, KG.lerp(45, 170, e)), zig: mode === 'darts' ? KG.lerp(0, 40, dd) : KG.lerp(0, 55, e),
+      flight: KG.lerp(0.22, 0.48, e) * (mode === 'sling' ? 0.85 : mode === 'bow' ? 0.5 : mode === 'darts' ? 0.6 : 1), maxOn: mode === 'darts' ? 1 : 2, timeLeft: 60,
       spawn: function () {
+        if (this.mode === 'darts') { var dv = rng() < 0.5 ? 1 : -1; this.targets.push({ x: 500, y: 250, y0: 250, vx: dv * this.speed, ph: 0, kind: 0, born: this.t, pop: 0, board: true }); return; }
         var dir = rng() < 0.5 ? 1 : -1, y = rng.range(110, 390);
         this.targets.push({ x: dir > 0 ? -this.r : FW + this.r, y: y, y0: y, vx: dir * this.speed * rng.range(0.8, 1.2), ph: rng() * 6.28, kind: rng.int(4), born: this.t, pop: 0 });
       },
@@ -31,20 +40,24 @@
         if (this.done) return;
         this.t += dt; this.timeLeft -= dt; this.reload -= dt;
         var me = this;
-        if (inp && inp.tap && this.reload <= 0 && this.ammo > 0) {
-          var tx = KG.clamp(inp.tap.x, 0, FW), ty = KG.clamp(inp.tap.y, 0, FH - 60);
+        /* tap modes take the tap; pull modes take where the pull sends it (the page's drag, or the evaluator's aim) */
+        var aim = this.mode === 'throw' || this.mode === 'darts' ? inp && inp.tap : (inp && inp.aimAt) || this.fireAt; this.fireAt = null;
+        if (aim && this.reload <= 0 && this.ammo > 0) {
+          var tx = KG.clamp(aim.x, 0, FW), ty = KG.clamp(aim.y, 0, FH - 60);
           this.shots.push({ x0: 500, y0: 560, x1: tx, y1: ty, t0: this.t, T: this.flight * (0.7 + 0.3 * Math.hypot(tx - 500, ty - 560) / 600) });
           this.ammo--; this.reload = 0.45; this.events.push('whoosh');
         }
         this.spawnT -= dt;
         if (this.spawnT <= 0 && this.targets.filter(function (g) { return !g.pop; }).length < this.maxOn) { this.spawn(); this.spawnT = rng.range(0.9, 1.8); }
-        this.targets.forEach(function (g) { if (g.pop) { g.pop += dt; return; } g.x += g.vx * dt; var p = me.pos(g, me.t); g.y = p.y; });
+        this.targets.forEach(function (g) { if (g.pop) { g.pop += dt; return; } g.x += g.vx * dt; if (g.board && (g.x < me.r + 30 && g.vx < 0 || g.x > FW - me.r - 30 && g.vx > 0)) g.vx = -g.vx; var p = me.pos(g, me.t); g.y = p.y; });
         this.targets = this.targets.filter(function (g) { return g.pop ? g.pop < 0.6 : g.x > -me.r * 2 && g.x < FW + me.r * 2; });
         this.shots = this.shots.filter(function (s) {
           if (me.t - s.t0 < s.T) return true;
           var hit = null, bd = 1e9;
-          me.targets.forEach(function (g) { if (g.pop) return; var dd = Math.hypot(g.x - s.x1, g.y - s.y1); if (dd < me.r + 24 && dd < bd) { bd = dd; hit = g; } });
-          if (hit) { hit.pop = 0.001; me.hits++; me.events.push({ s: 'pop', kind: hit.kind }); me.events.push({ s: 'coin', k: me.hits }); if (me.hits >= NEED) { me.done = true; me.won = true; } }
+          me.targets.forEach(function (g) { if (g.pop) return; var dd = Math.hypot(g.x - s.x1, g.y - s.y1); if (dd < me.r + (g.board ? 0 : me.pad) && dd < bd) { bd = dd; hit = g; } });
+          if (hit && hit.board) { var q = bd / me.r, pts = q < 0.25 ? 3 : q < 0.6 ? 2 : 1; me.hits = Math.min(NEED, me.hits + pts); me.darts.push({ dx: s.x1 - hit.x, dy: s.y1 - hit.y, t: me.t }); if (me.darts.length > 8) me.darts.shift();
+            me.events.push({ s: pts === 3 ? 'star' : 'pop', pts: pts }); me.events.push({ s: 'coin', k: me.hits }); if (me.hits >= NEED) { me.done = true; me.won = true; } }
+          else if (hit) { hit.pop = 0.001; me.hits++; me.events.push({ s: 'pop', kind: hit.kind }); me.events.push({ s: 'coin', k: me.hits }); if (me.hits >= NEED) { me.done = true; me.won = true; } }
           else me.events.push('splash');
           me.splashes.push({ x: s.x1, y: s.y1, t: me.t, hit: !!hit });
           return false;
@@ -63,7 +76,10 @@
     live.sort(function (a, b) { return Math.hypot(a.x - 500, a.y - 560) - Math.hypot(b.x - 500, b.y - 560); });
     var g = live[0], lag = 0.15, lead = k.lead * sim.flight;
     var x = g.x + g.vx * (lead - lag), y = g.y;
-    return { tap: { x: x + k.aim * 900 * rng.gauss(), y: y + k.aim * 900 * rng.gauss() } };
+    /* a pull is harder to place than a tap: the slingshot spreads his aim by half again, the bow by a quarter */
+    var spread = sim.mode === 'sling' ? 1.5 : sim.mode === 'bow' ? 1.25 : 1, a = { x: x + k.aim * 900 * spread * rng.gauss(), y: y + k.aim * 900 * spread * rng.gauss() };
+    if (sim.mode === 'darts') { a.x = x + k.aim * 900 * rng.gauss(); a.y = y + k.aim * 900 * rng.gauss(); }
+    return sim.mode === 'sling' || sim.mode === 'bow' ? { aimAt: a } : { tap: a };
   }
   KG.games.splash = { make: make, kid: kid, maxT: 70 };
 })();
@@ -77,7 +93,8 @@
 (function () {
   var G = KG.games.splash, M4 = KG.M4, R = null, clay = {}, mesh = {}, cam = null, booms = [], words = [];
   var KIND = [[1, 0.31, 0.6], [0.18, 0.48, 1], [1, 0.76, 0.1], [0.13, 0.7, 0.37]], WORD = ['cat', 'bunny', 'bear', 'frog'], FROG = [0, 0.1, 6.5];
-  var lastU = 25;
+  var lastU = 25, SAID = null, game = null;
+  var MODESAY = { throw: 'Tap a critter to throw your water balloon!', sling: 'Slingshot time! Pull back, aim, and let go!', bow: 'Bow and arrow! Pull the string back and let go!', darts: 'Darts! Hit the middle for three points!' };
   function X(x) { return (x - 500) / 50; } function Y(y) { return (480 - y) / 50; }
   function build(gl) {
     R = KG.GL(gl); R.loadPack('/kg-art/splash').then(function (m) { clay = m; }).catch(function () {});
@@ -95,6 +112,12 @@
     var pole = new M(); pole.box(0.08, 2.6, 0.08, [0.55, 0.42, 0.3], M4.trs(0, 1.3, 0)); mesh.pole = R.upload(pole);
     var sock = new M(); [[0, 0.34, 0.27, [1, 0.48, 0.1]], [0.45, 0.27, 0.2, [1, 1, 1]], [0.9, 0.2, 0.13, [1, 0.48, 0.1]]].forEach(function (q) { sock.cyl(q[1], q[2], 0.45, q[3], M4.mul(M4.trs(q[0], 0, 0), M4.rotZ(-Math.PI / 2)), 14); });
     mesh.sock = R.upload(sock);
+    /* an arrow and a dart, both pointing along +z; and the dart board, facing the frog */
+    var ar = new M(); ar.box(0.06, 0.06, 1.5, [0.75, 0.55, 0.32], M4.trs(0, 0, -0.2)); ar.cyl(0.12, 0, 0.32, [0.7, 0.72, 0.78], M4.mul(M4.trs(0, 0, 0.55), M4.rotX(Math.PI / 2)), 8);
+    [0, Math.PI / 2].forEach(function (r) { ar.box(0.02, 0.3, 0.32, [1, 0.3, 0.45], M4.mul(M4.trs(0, 0, -0.85), M4.rotZ(r))); }); mesh.arrow = R.upload(ar);
+    var dt2 = new M(); dt2.box(0.07, 0.07, 0.7, [0.25, 0.25, 0.3]); dt2.cyl(0.07, 0, 0.25, [0.8, 0.8, 0.85], M4.mul(M4.trs(0, 0, 0.35), M4.rotX(Math.PI / 2)), 8);
+    [0, Math.PI / 2].forEach(function (r) { dt2.box(0.02, 0.36, 0.26, [0.55, 0.36, 0.96], M4.mul(M4.trs(0, 0, -0.32), M4.rotZ(r))); }); mesh.dart = R.upload(dt2);
+    var bd = new M(); [[1.08, 0.18, [0.55, 0.36, 0.22]], [1, 0.24, [1, 0.8, 0.15]], [0.6, 0.29, [0.2, 0.5, 1]], [0.25, 0.34, [0.94, 0.27, 0.18]]].forEach(function (q) { bd.cyl(q[0], q[0], q[1], q[2], M4.rotX(Math.PI / 2), 40); }); mesh.board = R.upload(bd);
   }
   /* The balloon flies through the air, not over the ground (the rule from FluidTA's disc-flight page):
      drag reads off the velocity relative to the moving air, v_rel = v - wind, as a = g - k |v_rel| v_rel.
@@ -124,6 +147,10 @@
     R.draw(mesh.lake, M4.id(), { clay: 1.2, tint: [1, 1, 1.05 + 0.03 * Math.sin(t)] });
     sim.targets.forEach(function (g) {
       if (g.pop) return;
+      if (g.board) { var bs = sim.r / 50, bx = X(g.x), by = Y(g.y);
+        R.draw(mesh.pole, M4.trs(bx, 0, -0.4, 0, 1.6, by / 2.6, 1.6), { clay: 2 }); R.draw(mesh.board, M4.trs(bx, by, 0, 0, bs), { outline: 0.03, clay: 3 });
+        sim.darts.forEach(function (q) { R.draw(mesh.dart, M4.mul(M4.trs(bx + q.dx / 50, by - q.dy / 50, 0.75, Math.PI, 2), M4.rotX(0.15)), { outline: 0.015 }); });
+        return; }
       var x = X(g.x), y = Y(g.y), r = sim.r / 50;
       R.blob(x, 0.02, 0, r * 0.8, 0.18);
       R.draw(mesh.str, M4.trs(x + Math.sin(t * 3 + g.ph) * 0.05, y - r * 0.95, 0.02, 0, 1, r * 1.3, 1), { unlit: true, tint: [1, 1, 1] });
@@ -134,7 +161,9 @@
     /* the water balloons in flight, from the frog to where he tapped */
     sim.shots.forEach(function (s) { if (!s.fl) s.fl = aim(s, sim.t); var u = KG.clamp((sim.t - s.t0) / s.T, 0, 1) * 30, i0 = Math.min(29, Math.floor(u)), fr = u - i0, A = s.fl.path[i0], B = s.fl.path[i0 + 1];
       var p = [A[0] + (B[0] - A[0]) * fr, A[1] + (B[1] - A[1]) * fr, A[2] + (B[2] - A[2]) * fr];
-      R.draw(clay.waterballoon || mesh.ball, M4.mul(M4.trs(p[0], p[1] - 0.35, p[2], u * 6, clay.waterballoon ? 1.2 : 0.35), M4.rotX(u * 5)), { outline: 0.02 }); });
+      if (sim.mode === 'bow' || sim.mode === 'darts') { var dv = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], yw = Math.atan2(dv[0], dv[2]), pt = Math.atan2(dv[1], Math.hypot(dv[0], dv[2]));
+        R.draw(sim.mode === 'bow' ? mesh.arrow : mesh.dart, M4.mul(M4.trs(p[0], p[1], p[2], yw, sim.mode === 'bow' ? 1.3 : 2), M4.rotX(-pt)), { outline: 0.015, clay: 3 }); }
+      else R.draw(clay.waterballoon || mesh.ball, M4.mul(M4.trs(p[0], p[1] - 0.35, p[2], u * 6, clay.waterballoon ? 1.2 : 0.35), M4.rotX(u * 5)), { outline: 0.02 }); });
     /* splashes and pops: little clay drops flying out */
     /* the splash: how hard it hits sets the spray. Breakup goes with the Weber number, We = rho U^2 D / sigma,
        so a faster balloon throws more drops, and faster ones */
@@ -154,25 +183,54 @@
     var sq = sim.reload > 0 ? 1 + sim.reload * 0.4 : 1;
     R.draw(mesh.pad, M4.trs(FROG[0], -0.05, FROG[2], 0.4), { clay: 3 });
     R.draw(clay.frog || mesh.ball, M4.trs(FROG[0], FROG[1], FROG[2], 0, 1.5 * sq, 1.5 / sq, 1.5 * sq), { outline: 0.025, tint: clay.frog ? [1, 1, 1] : [0.2, 0.65, 0.35] });
-    for (var bI = 0; bI < Math.min(sim.ammo, 14); bI++) R.draw(clay.waterballoon || mesh.ball, M4.trs(1.9 + (bI % 7) * 0.5, 0, FROG[2] + 0.5 - Math.floor(bI / 7) * 0.55, bI, clay.waterballoon ? 0.85 : 0.2), { outline: 0.015 });
+    if (sim.mode === 'bow' || sim.mode === 'darts') for (var aI = 0; aI < Math.min(sim.ammo, 14); aI++) R.draw(sim.mode === 'bow' ? mesh.arrow : mesh.dart, M4.mul(M4.trs(1.9 + (aI % 7) * 0.32, 0.12 + Math.floor(aI / 7) * 0.14, FROG[2] + 0.3, 0, sim.mode === 'bow' ? 0.9 : 1.4), M4.rotX(-Math.PI / 2 + 0.3)), { outline: 0.012 });
+    else for (var bI = 0; bI < Math.min(sim.ammo, 14); bI++) R.draw(clay.waterballoon || mesh.ball, M4.trs(1.9 + (bI % 7) * 0.5, 0, FROG[2] + 0.5 - Math.floor(bI / 7) * 0.55, bI, clay.waterballoon ? 0.85 : 0.2), { outline: 0.015 });
     /* the words, on the 2D layer */
     var c = view.ink; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    if (sim.mode !== SAID) { SAID = sim.mode; KG.say(MODESAY[sim.mode]); }
+    if ((sim.mode === 'sling' || sim.mode === 'bow') && !sim.done) {
+      var fp = R.project([FROG[0], FROG[1] + 1.6, FROG[2]]), fxp = fp[0] * c.canvas.width, fyp = fp[1] * c.canvas.height, dpr = view.dpr, pl = sim.pull;
+      var hx = pl ? fxp + KG.clamp(pl.cx - pl.sx, -90, 90) * dpr * 0.8 : fxp, hy = pl ? fyp + KG.clamp(pl.cy - pl.sy, 0, 110) * dpr * 0.8 : fyp + 10 * dpr;
+      c.lineCap = 'round';
+      if (sim.mode === 'sling') { var w2 = 26 * dpr;
+        c.strokeStyle = '#7A4E2D'; c.lineWidth = 9 * dpr; c.beginPath(); c.moveTo(fxp, fyp + 60 * dpr); c.lineTo(fxp, fyp + 22 * dpr); c.lineTo(fxp - w2, fyp - 8 * dpr); c.moveTo(fxp, fyp + 22 * dpr); c.lineTo(fxp + w2, fyp - 8 * dpr); c.stroke();
+        c.strokeStyle = '#F0442E'; c.lineWidth = 4 * dpr; c.beginPath(); c.moveTo(fxp - w2, fyp - 8 * dpr); c.lineTo(hx, hy); c.lineTo(fxp + w2, fyp - 8 * dpr); c.stroke();
+        c.fillStyle = '#5CC8FF'; c.beginPath(); c.arc(hx, hy, 9 * dpr, 0, Math.PI * 2); c.fill(); }
+      else { var bw = 34 * dpr, bh = 46 * dpr;
+        c.strokeStyle = '#7A4E2D'; c.lineWidth = 7 * dpr; c.beginPath(); c.moveTo(fxp - bw, fyp + 10 * dpr); c.quadraticCurveTo(fxp, fyp - bh, fxp + bw, fyp + 10 * dpr); c.stroke();
+        c.strokeStyle = '#fff'; c.lineWidth = 2 * dpr; c.beginPath(); c.moveTo(fxp - bw, fyp + 10 * dpr); c.lineTo(hx, hy); c.lineTo(fxp + bw, fyp + 10 * dpr); c.stroke();
+        c.strokeStyle = '#C08A55'; c.lineWidth = 4 * dpr; c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + (fxp - hx) * 1.6, hy + (fyp - 30 * dpr - hy) * 1.6); c.stroke(); }
+      /* where it will land, and the path it will take there */
+      if (pl && pl.ok) { var s0 = { x1: pl.x, y1: pl.y, T: sim.flight * (0.7 + 0.3 * Math.hypot(pl.x - 500, pl.y - 560) / 600) }, fl = aim(s0, sim.t);
+        c.fillStyle = 'rgba(255,255,255,.85)'; fl.path.forEach(function (q, i) { if (i % 3) return; var s = R.project(q); c.beginPath(); c.arc(s[0] * c.canvas.width, s[1] * c.canvas.height, 3.5 * dpr, 0, Math.PI * 2); c.fill(); });
+        var e2 = R.project(fl.path[30]); c.strokeStyle = '#FFC21A'; c.lineWidth = 3 * dpr; c.beginPath(); c.arc(e2[0] * c.canvas.width, e2[1] * c.canvas.height, 16 * dpr, 0, Math.PI * 2); c.stroke(); }
+      else if (!pl) { c.font = '600 ' + Math.round(18 * dpr) + 'px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.9)'; c.fillText(sim.mode === 'sling' ? 'Pull back and let go!' : 'Pull the string back and let go!', fxp, fyp + 95 * dpr); }
+    }
     words = words.filter(function (w) { return t - w.t < 1.4; });
     words.forEach(function (w) { var k = (t - w.t) / 1.4, s = R.project([w.x, w.y + k * 1.8, 0]), fs = Math.round(34 * view.dpr * Math.min(1, view.w / 700 + 0.3));
       c.globalAlpha = 1 - k * k; c.font = '600 ' + fs + 'px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.lineWidth = fs * 0.18; c.strokeStyle = '#0E1B2B';
       c.strokeText(w.txt, s[0] * c.canvas.width, s[1] * c.canvas.height); c.fillStyle = '#FFC21A'; c.fillText(w.txt, s[0] * c.canvas.width, s[1] * c.canvas.height); c.globalAlpha = 1; });
-  }  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><defs><linearGradient id="ss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A2C8C"/><stop offset=".6" stop-color="#E2558F"/><stop offset="1" stop-color="#FFB067"/></linearGradient></defs><rect width="260" height="150" rx="26" fill="url(#ss)"/>' +
+  }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><defs><linearGradient id="ss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A2C8C"/><stop offset=".6" stop-color="#E2558F"/><stop offset="1" stop-color="#FFB067"/></linearGradient></defs><rect width="260" height="150" rx="26" fill="url(#ss)"/>' +
     '<rect y="100" width="260" height="50" fill="#3F5BB5"/><circle cx="190" cy="52" r="26" fill="#FF4F9A"/><circle cx="178" cy="46" r="5" fill="#fff"/><circle cx="198" cy="46" r="5" fill="#fff"/><path d="M178 26l4-14 8 10M202 26l-4-14-8 10" fill="#FF4F9A"/>' +
     '<circle cx="120" cy="70" r="10" fill="#5CC8FF"/><path d="M70 130q30-80 50-60" stroke="#fff" stroke-width="3" stroke-dasharray="6 6" fill="none"/>' +
     '<ellipse cx="62" cy="134" rx="30" ry="20" fill="#2FA35B"/><circle cx="50" cy="116" r="9" fill="#fff"/><circle cx="74" cy="116" r="9" fill="#fff"/><circle cx="50" cy="117" r="4.5" fill="#0E1B2B"/><circle cx="74" cy="117" r="4.5" fill="#0E1B2B"/></svg>';
   KG.boot({
     id: 'splash', title: 'Splash Shot', bg: '#3A2C8C', controls: 'tap', webgl: true, overlay: true, art: art,
-    how: 'Tap a balloon critter to splash it! Splash twelve before your water balloons run out.',
-    make: G.make, draw: draw,
+    how: 'Splash the balloon critters! Tap to throw; at higher levels you pull back a slingshot, then draw a bow, and at the top you throw darts.',
+    make: function (d, seed) { var s = G.make(d, seed); game = s; SAID = null; return s; }, draw: draw,
     toSim: function (px, py, view) { if (!R || !R.pv) return { x: -999, y: -999 }; var q = R.onPlaneZ(px / view.w, py / view.h, 0); return { x: q[0] * 50 + 500, y: 480 - q[1] * 50 }; },
     hud: function (sim) { return [{ svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="11" r="8" fill="#FF4F9A"/><circle cx="9" cy="10" r="1.6" fill="#fff"/><circle cx="15" cy="10" r="1.6" fill="#fff"/><path d="M12 19v4" stroke="#fff" stroke-width="1.5"/></svg>', text: (sim.need - sim.hits) }, { svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#2F9BFF"/><circle cx="9" cy="9" r="2.4" fill="#fff" opacity=".7"/></svg>', text: sim.ammo }, { icon: 'clock', text: Math.max(0, Math.ceil(sim.timeLeft)) }]; },
     onEvent: function (ev) { KG.play(ev.s || ev, ev.k); }
   });
+  /* the pull: press anywhere, drag back, let go. The further back, the further it flies, opposite the pull. */
+  var cv = document.querySelector('canvas.kg-world');
+  function land(p) { var G2 = 1000 / Math.max(320, cv.getBoundingClientRect().width) * 2.4, dx = p.cx - p.sx, dy = p.cy - p.sy; p.ok = dy > 14;
+    p.x = KG.clamp(500 - dx * G2, 20, 980); p.y = KG.clamp(560 - Math.max(0, dy) * G2 * 1.25, 40, 540); return p; }
+  cv.addEventListener('pointerdown', function (e) { if (!game || game.done || (game.mode !== 'sling' && game.mode !== 'bow')) return; cv.setPointerCapture(e.pointerId); game.pull = land({ sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY }); });
+  cv.addEventListener('pointermove', function (e) { if (game && game.pull) { game.pull.cx = e.clientX; game.pull.cy = e.clientY; land(game.pull); } });
+  function let_go() { if (game && game.pull) { if (game.pull.ok) game.fireAt = { x: game.pull.x, y: game.pull.y }; game.pull = null; } }
+  cv.addEventListener('pointerup', let_go); cv.addEventListener('pointercancel', function () { if (game) game.pull = null; });
 })();
 </script>
 </body>

@@ -57,6 +57,8 @@ range(2, 3).forEach(n => pieced.push('Round ' + n + '. Tap the die!'));
 range(0, 40).forEach(n => pieced.push('You have ' + n + ' stars!'));
 // Tower Tumble: the shapes, and a wrong pick
 whole.push('Red square!', 'Blue circle!', 'Yellow hexagon!', 'Purple star!', 'Not that one. Look at the card!');
+// Splash Shot: one line as each way of throwing begins
+whole.push('Tap a critter to throw your water balloon!', 'Slingshot time! Pull back, aim, and let go!', 'Bow and arrow! Pull the string back and let go!', 'Darts! Hit the middle for three points!');
 // Rocket Rings: Gus the plus and Linus the minus ask; a hit says the answer, a miss says the sum
 for (let a = 0; a <= 15; a++) for (let b = 1; b <= 3; b++) {
   if (a + b <= 15) pieced.push('Gus says: ' + a + ' plus ' + b + '!', a + ' plus ' + b + ' is ' + (a + b) + '.');
