@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kiddo's Games | FluidTA</title>
+<meta name="description" content="Six games for a five-year-old that get harder as he gets better, so he wins about four times in five.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+<script src="/thumbs.js" defer></script>
+<style>
+  html, body { overflow: auto; height: auto; min-height: 100%; }
+  body { display: block; background: radial-gradient(circle at 20% 0%, #FFE08A 0, #FFC21A 30%, #FF9E40 100%); background-attachment: fixed; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 40px; }
+  h1 { font-size: clamp(36px, 8vw, 64px); margin: 8px 0 2px; font-weight: 600; text-align: center; color: var(--kg-ink); }
+  .sub { text-align: center; font-size: clamp(17px, 3.4vw, 22px); margin: 0 0 20px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+  a.g { display: block; text-decoration: none; color: var(--kg-ink); background: var(--kg-cream); border-radius: 30px; overflow: hidden;
+    box-shadow: 0 8px 0 rgba(14, 27, 43, .2), 0 18px 34px rgba(14, 27, 43, .2); transition: transform .18s ease-out, box-shadow .18s ease-out; }
+  a.g:hover { transform: translateY(-4px) rotate(-.6deg); }
+  a.g:active { transform: translateY(4px); box-shadow: 0 3px 0 rgba(14, 27, 43, .2); }
+  a.g:focus-visible { outline: 5px solid var(--kg-blue); outline-offset: 4px; }
+  a.g svg { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .txt { padding: 12px 18px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .txt b { font-size: clamp(22px, 4.2vw, 28px); font-weight: 600; white-space: nowrap; }
+  .lv { display: grid; grid-template-columns: repeat(5, 8px); gap: 4px; flex: none; }
+  .lv i { width: 8px; height: 8px; border-radius: 50%; background: rgba(14, 27, 43, .13); }
+  .lv i.on { background: var(--kg-orange); }
+  .grown { margin: 30px auto 0; max-width: 64ch; font-size: 16px; line-height: 1.5; background: rgba(255, 248, 236, .75); border-radius: 18px; padding: 14px 18px; }
+  .grown summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+  .grown button { font: inherit; border: 0; background: var(--kg-ink); color: #fff; border-radius: 12px; padding: 10px 16px; min-height: 44px; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kiddo's Games</h1>
+  <p class="sub">Pick a game!</p>
+  <ul id="games"></ul>
+  <details class="grown">
+    <summary>For grown-ups: how the levels work</summary>
+    <p>Each game has a dial from level 1 to 10. A win nudges it up a little and a loss drops it four times as far, so it settles where he wins about four rounds in five (a weighted staircase). Levels are kept in this browser only. Every game was tuned by playing thousands of rounds with a simulated precocious five-year-old (reaction about a third of a second, a wobbly aim, the odd look away), and checked against a younger and an older child so the dial has room both ways.</p>
+    <p><button type="button" id="reset">Start all six back at level 3</button></p>
+  </details>
+</main>
+<script src="/kg-core.js"></script>
+<script>
+(function () {
+  var GAMES = [
+    ['berry', '/kg-berry.html', 'kgberry', 'Berry Dash'], ['hop', '/kg-hop.html', 'kghop', 'Sky Hop'], ['splash', '/kg-splash.html', 'kgsplash', 'Splash Shot'],
+    ['race', '/kg-race.html', 'kgrace', 'Puddle Racers'], ['maze', '/kg-maze.html', 'kgmaze', 'Firefly Maze'], ['party', '/kg-party.html', 'kgparty', 'Party Island']];
+  function dial(id) { try { var s = JSON.parse(localStorage.getItem('kg:' + id)); if (s && typeof s.d === 'number') return s; } catch (e) {} return KG.newDial(); }
+  function render() {
+    document.getElementById('games').innerHTML = GAMES.map(function (g) {
+      var L = KG.level(dial(g[0]).d), dots = ''; for (var i = 1; i <= 10; i++) dots += '<i class="' + (i <= L ? 'on' : '') + '"></i>';
+      var art = window.FTA_THUMBS && FTA_THUMBS[g[2]] ? FTA_THUMBS[g[2]]() : '';
+      return '<li><a class="g" href="' + g[1] + '"><svg viewBox="0 0 320 180" aria-hidden="true">' + art + '</svg><div class="txt"><b>' + g[3] + '</b><span class="lv" aria-label="Level ' + L + ' of 10">' + dots + '</span></div></a></li>';
+    }).join('');
+  }
+  addEventListener('DOMContentLoaded', render); render();
+  document.getElementById('reset').onclick = function () { GAMES.forEach(function (g) { try { localStorage.removeItem('kg:' + g[0]); } catch (e) {} }); render(); };
+  addEventListener('pageshow', render);
+})();
+</script>
+</body>
+</html>

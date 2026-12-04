@@ -444,6 +444,56 @@
       o += rect(196, 48, 96, 84, G, 10) + line('M214 90H274M244 66V114', W, 7);
       return o;
     },
+    /* Kiddo's Games: bright and fixed-colour, because kids' cards sit on gold in both themes */
+    kgberry: function () { // Berry Dash: the hedgehog, a beetle, berries in a hedge maze
+      var o = rect(14, 14, 292, 152, '#B8E86B', 22) + rect(14, 14, 292, 26, '#2DB866', 13) + rect(14, 140, 292, 26, '#2DB866', 13) + rect(140, 62, 26, 56, '#2DB866', 13);
+      [196, 226, 256].forEach(function (x, i) { o += dot(x, 90, 9, ['#E8344E', '#4D5BFF', '#B03AE0'][i]) + dot(x - 3, 87, 3, '#fff', .7); });
+      o += '<path d="M60 76 46 64 62 62 52 48 70 56 72 40 82 54 92 44 94 58" fill="#6B3E1F"/>' + dot(84, 90, 28, '#8A5530') + '<ellipse cx="98" cy="95" rx="17" ry="14" fill="#F6D7A7"/>' + dot(115, 93, 5, '#0E1B2B') + dot(98, 85, 4, '#0E1B2B');
+      o += '<ellipse cx="270" cy="128" rx="0" ry="0"/><g transform="translate(118 132)"><ellipse rx="14" ry="15" fill="#FF4F9A"/><ellipse cy="-12" rx="9" ry="6" fill="#0E1B2B"/>' + dot(-3, -13, 2.6, '#fff') + dot(3, -13, 2.6, '#fff') + '</g>';
+      return o;
+    },
+    kghop: function () { // Sky Hop: floating islands and a rainbow
+      var o = rect(0, 0, 320, 180, '#8CC4FF') + dot(60, 40, 18, '#fff', .8) + dot(80, 36, 22, '#fff', .8) + dot(250, 30, 16, '#fff', .8);
+      [['#F0442E', 46], ['#FFC21A', 38], ['#22B45E', 30], ['#2F7BFF', 22]].forEach(function (r) { o += line('M' + (262 - r[1]) + ' 128a' + r[1] + ' ' + r[1] + ' 0 0 1 ' + 2 * r[1] + ' 0', r[0], 7); });
+      [[70, 132, 44], [160, 112, 30], [262, 130, 38]].forEach(function (i) { o += '<path d="M' + (i[0] - i[2]) + ' ' + i[1] + 'L' + i[0] + ' ' + (i[1] + i[2] * 0.9) + 'L' + (i[0] + i[2]) + ' ' + i[1] + 'Z" fill="#A86E40"/><ellipse cx="' + i[0] + '" cy="' + i[1] + '" rx="' + i[2] + '" ry="' + (i[2] * 0.22) + '" fill="#5BD16A"/>'; });
+      o += '<path d="M160 70l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#FFC21A" stroke="#E08A00"/>';
+      o += '<g transform="translate(72 104)"><path d="M-13-12-18-30-3-18M13-12 18-30 3-18" fill="#FF8C33"/><circle r="20" fill="#FF8C33"/><ellipse cy="6" rx="12" ry="9" fill="#FFEBC7"/>' + dot(-6, -3, 3.4, '#0E1B2B') + dot(6, -3, 3.4, '#0E1B2B') + '</g>';
+      return o;
+    },
+    kgsplash: function () { // Splash Shot: a frog lobs a water balloon at a balloon cat
+      var o = rect(0, 0, 320, 180, '#E2558F') + rect(0, 0, 320, 60, '#5B3C8F') + dot(250, 70, 30, '#FFF4C8') + rect(0, 112, 320, 68, '#3F5BB5');
+      o += '<g transform="translate(220 64)"><path d="M-18-10-14-34-2-20M18-10 14-34 2-20" fill="#FF4F9A"/><circle r="26" fill="#FF4F9A"/>' + dot(-9, -4, 5, '#fff') + dot(9, -4, 5, '#fff') + dot(-8, -3, 2.6, '#0E1B2B') + dot(10, -3, 2.6, '#0E1B2B') + '</g>';
+      o += line('M90 150Q120 40 170 70', '#fff', 3, .8) + dot(150, 64, 11, '#5CC8FF') + dot(147, 61, 3, '#fff', .8);
+      o += '<ellipse cx="74" cy="156" rx="34" ry="22" fill="#2FA35B"/>' + dot(60, 136, 10, '#fff') + dot(88, 136, 10, '#fff') + dot(60, 137, 5, '#0E1B2B') + dot(88, 137, 5, '#0E1B2B');
+      return o;
+    },
+    kgrace: function () { // Puddle Racers: a kart on a sandy road with a puddle
+      var o = rect(0, 0, 320, 180, '#8CCBFF') + rect(0, 96, 320, 84, '#6BCB5F') + '<path d="M60 180 150 96h20l90 84z" fill="#DBBD8C"/>' + '<ellipse cx="150" cy="140" rx="18" ry="6" fill="#73B3FF"/>';
+      o += '<path d="M152 96h16" stroke="#fff" stroke-width="4"/>' + dot(40, 70, 18, '#2DB866') + rect(37, 80, 6, 20, '#8A5A2B') + dot(280, 64, 22, '#FF4F9A') + rect(278, 80, 4, 22, '#fff');
+      o += '<g transform="translate(196 142)"><rect x="-30" y="-14" width="60" height="26" rx="9" fill="#F0442E"/>' + dot(-21, 14, 9, '#1E1E28') + dot(21, 14, 9, '#1E1E28') + dot(0, -26, 15, '#FF9E40') + dot(-10, -38, 6, '#FF9E40') + dot(10, -38, 6, '#FF9E40') + '</g>';
+      o += '<path d="M120 120l-14 8 14 8M108 120l-14 8 14 8" fill="none" stroke="#FF7A1A" stroke-width="5"/>';
+      return o;
+    },
+    kgmaze: function () { // Firefly Maze: a glowing firefly and its jar in a night maze
+      var o = rect(0, 0, 320, 180, '#0D1636') + line('M40 30H280V150H40ZM100 30V90M160 150V96H220M220 30V64M100 120H40', '#3FB872', 8);
+      o += dot(250, 118, 28, '#FFD866', .35) + rect(238, 104, 24, 28, '#DDEFFF', 6) + rect(235, 99, 30, 7, '#B07A3A');
+      o += dot(70, 60, 22, '#FFF08C', .4) + '<ellipse cx="70" cy="66" rx="8" ry="9" fill="#FFE14D"/>' + dot(70, 54, 8, '#3B3060') + dot(66, 53, 2.4, '#fff') + dot(74, 53, 2.4, '#fff');
+      [[130, 50], [190, 128], [290, 40]].forEach(function (p) { o += dot(p[0], p[1], 2.5, '#FFF08C', .8); });
+      return o;
+    },
+    kgparty: function () { // Party Island: a die on an island ringed with spaces
+      var o = rect(0, 0, 320, 180, '#3FB8EE') + '<ellipse cx="160" cy="96" rx="142" ry="70" fill="#F6DFA4"/><ellipse cx="160" cy="94" rx="84" ry="38" fill="#5BC96B"/>';
+      for (var i = 0; i < 12; i++) { var a = i / 12 * 6.283; o += '<ellipse cx="' + (160 + Math.cos(a) * 118).toFixed(0) + '" cy="' + (96 + Math.sin(a) * 56).toFixed(0) + '" rx="12" ry="7" fill="' + ['#2F7BFF', '#FFC21A', '#2F7BFF', '#F0442E', '#2F7BFF', '#8B5CF6'][i % 6] + '"/>'; }
+      o += rect(134, 66, 52, 52, '#fff', 12) + dot(147, 79, 5, '#F0442E') + dot(160, 92, 5, '#F0442E') + dot(173, 105, 5, '#F0442E');
+      o += dot(232, 70, 16, '#FFC21A') + dot(226, 68, 2.6, '#0E1B2B') + dot(238, 68, 2.6, '#0E1B2B') + dot(90, 74, 13, '#FF7A1A') + dot(250, 120, 12, '#F2F2F2');
+      return o;
+    },
+    kghub: function () { // Kiddo's Games: six little windows
+      var o = '', cols = ['#B8E86B', '#8CC4FF', '#E2558F', '#6BCB5F', '#0D1636', '#3FB8EE'];
+      cols.forEach(function (c, i) { o += rect(22 + (i % 3) * 96, 20 + Math.floor(i / 3) * 74, 84, 64, c, 14); });
+      o += dot(64, 52, 12, '#8A5530') + dot(160, 52, 12, '#FF8C33') + dot(256, 52, 12, '#FF4F9A') + dot(64, 126, 12, '#F0442E') + dot(160, 126, 9, '#FFE14D') + rect(240, 110, 32, 32, '#fff', 7);
+      return o;
+    },
     parallel: function () { var R = rng(19), o = ''; [50, 123, 196, 270].forEach(function (x) { o += line('M' + x + ' 18V162', S, 2); }); for (var k = 0; k < 14; k++) { var d = 'M50 ' + (20 + R() * 140).toFixed(0) + 'L123 ' + (20 + R() * 140).toFixed(0) + 'L196 ' + (20 + R() * 140).toFixed(0) + 'L270 ' + (20 + R() * 140).toFixed(0); o += line(d, k === 2 ? O : B, k === 2 ? 3 : 1.4, k === 2 ? 1 : .45); } return o; }
   };
 })();

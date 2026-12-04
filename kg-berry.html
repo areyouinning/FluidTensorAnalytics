@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Berry Dash | FluidTA</title>
+<meta name="description" content="Kiddo's Games: help Pip the hedgehog eat the garden berries and dodge the beetles.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Berry Dash, the rules. No DOM: node runs this file's core for the evaluator.
+   d = 0: one slow, dozy beetle and five hearts. d = 1: four quick beetles that mostly hunt, three hearts. */
+(function () {
+  var KG = window.KG;
+  var MAP = [
+    '###############',
+    '#o....#.#....o#',
+    '#.###.....###.#',
+    '#.#...#.#...#.#',
+    '#...#.....#...#',
+    '##.##.#.#.##.##',
+    '#...#.....#...#',
+    '#.#...#.#...#.#',
+    '#.###.....###.#',
+    '#o....#.#....o#',
+    '###############'];
+  var D = [[1, 0], [0, 1], [-1, 0], [0, -1]], NAME = { R: 0, D: 1, L: 2, U: 3 };
+  var W = MAP[0].length, H = MAP.length;
+  function wall(x, y) { return x < 0 || y < 0 || x >= W || y >= H || MAP[y][x] === '#'; }
+  function bfs(sx, sy) {
+    var dist = new Int16Array(W * H).fill(-1), q = [sx + sy * W]; dist[q[0]] = 0;
+    for (var i = 0; i < q.length; i++) { var c = q[i], x = c % W, y = (c / W) | 0;
+      for (var k = 0; k < 4; k++) { var nx = x + D[k][0], ny = y + D[k][1]; if (!wall(nx, ny) && dist[nx + ny * W] < 0) { dist[nx + ny * W] = dist[c] + 1; q.push(nx + ny * W); } } }
+    return dist;
+  }
+  var START = { x: 7, y: 6 };
+  var far = bfs(START.x, START.y), SPAWNS = [];
+  (function () { var c = []; for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (!wall(x, y) && MAP[y][x] !== 'o') c.push({ x: x, y: y, d: far[x + y * W] });
+    c.sort(function (a, b) { return b.d - a.d || a.x - b.x || a.y - b.y; });
+    /* four far corners first, then the rest, never two beetles on one tile */
+    [[1, 3], [13, 3], [1, 7], [13, 7]].forEach(function (p) { SPAWNS.push({ x: p[0], y: p[1] }); }); })();
+
+  function make(d, seed) {
+    var rng = KG.rng(seed), dots = {}, nDots = 0;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (!wall(x, y) && !(x === START.x && y === START.y)) { dots[x + ',' + y] = MAP[y][x] === 'o' ? 2 : 1; nDots++; }
+    var nBugs = 1 + Math.floor(d * 3.99), bugs = [];
+    var order = [0, 3, 1, 2].slice(0, nBugs);
+    order.forEach(function (si, i) { var s = SPAWNS[si]; bugs.push({ x: s.x, y: s.y, sx: s.x, sy: s.y, dir: -1, wait: 1.5 + i * 2.5, scared: 0, hue: i }); });
+    var sim = {
+      d: d, W: W, H: H, MAP: MAP, dots: dots, left: Math.round(24 + (nDots - 24) * d), total: nDots, bugs: bugs, hearts: Math.round(5 - 2 * d), t: 0, events: [], done: false, won: false,
+      p: { x: START.x, y: START.y, dir: -1, want: -1, face: 0 }, hurtT: 0, scaredT: 0,
+      speed: 3.8 + 0.8 * d, bugSpeed: (3.8 + 0.8 * d) * (0.3 + 0.6 * d), smart: 0.05 + 0.8 * d, scareLen: 8 - 4 * d, rng: rng,
+      wall: wall, bfs: bfs, D: D,
+      step: function (dt, inp) {
+        if (this.done) return;
+        this.t += dt;
+        if (inp && inp.dir) { var w = NAME[inp.dir]; this.p.want = w; if (this.p.dir >= 0 && w === (this.p.dir + 2) % 4) this.p.dir = w; }
+        if (this.hurtT > 0) { this.hurtT -= dt; return; }
+        var me = this;
+        advance(this.p, this.speed * dt, function (e) {
+          if (e.want >= 0 && !wall(Math.round(e.x) + D[e.want][0], Math.round(e.y) + D[e.want][1])) return e.want;
+          if (e.dir >= 0 && !wall(Math.round(e.x) + D[e.dir][0], Math.round(e.y) + D[e.dir][1])) return e.dir;
+          return -1;
+        }, function (e) { me.eat(Math.round(e.x), Math.round(e.y)); });
+        if (this.p.dir >= 0) this.p.face = this.p.dir;
+        this.eat(Math.round(this.p.x), Math.round(this.p.y));
+        if (this.scaredT > 0) this.scaredT -= dt;
+        var pd = bfs(Math.round(this.p.x), Math.round(this.p.y));
+        this.bugs.forEach(function (b) {
+          if (b.wait > 0) { b.wait -= dt; return; }
+          var scared = me.scaredT > 0 && b.scared;
+          advance(b, me.bugSpeed * (scared ? 0.55 : 1) * dt, function (e) {
+            var cx = Math.round(e.x), cy = Math.round(e.y), opts = [];
+            for (var k = 0; k < 4; k++) if (!wall(cx + D[k][0], cy + D[k][1]) && (e.dir < 0 || k !== (e.dir + 2) % 4)) opts.push(k);
+            if (!opts.length) return (e.dir + 2) % 4;
+            if (scared || rng() < me.smart) {
+              opts.sort(function (a, b2) { var da = pd[(cx + D[a][0]) + (cy + D[a][1]) * W], db = pd[(cx + D[b2][0]) + (cy + D[b2][1]) * W]; return scared ? db - da : da - db; });
+              return opts[0];
+            }
+            return opts[Math.floor(rng() * opts.length)];
+          });
+          if (Math.hypot(b.x - me.p.x, b.y - me.p.y) < 0.62) {
+            if (scared) { b.x = b.sx; b.y = b.sy; b.dir = -1; b.wait = 2.5; b.scared = 0; me.events.push('star'); }
+            else me.hurt();
+          }
+        });
+      },
+      eat: function (x, y) {
+        var k = x + ',' + y, v = this.dots[k]; if (!v) return;
+        delete this.dots[k]; this.left--;
+        if (v === 2) { this.scaredT = this.scareLen; this.bugs.forEach(function (b) { b.scared = 1; }); this.events.push('boost'); }
+        else this.events.push({ s: 'coin', k: this.left % 6 });
+        if (this.left <= 0) { this.done = true; this.won = true; }
+      },
+      hurt: function () {
+        if (this.hurtT > 0) return;
+        this.hearts--; this.events.push('bump');
+        if (this.hearts <= 0) { this.done = true; this.won = false; return; }
+        this.hurtT = 1.4; this.p.x = START.x; this.p.y = START.y; this.p.dir = -1; this.p.want = -1;
+        this.bugs.forEach(function (b, i) { b.x = b.sx; b.y = b.sy; b.dir = -1; b.wait = 1 + i * 1.2; });
+      }
+    };
+    return sim;
+  }
+  /* move along the grid, deciding only at tile centres; reversing mid-corridor is allowed by setting dir */
+  function advance(e, dist, choose, onCenter) {
+    for (var guard = 0; dist > 1e-9 && guard < 6; guard++) {
+      var cx = Math.round(e.x), cy = Math.round(e.y);
+      var off = e.dir >= 0 ? (e.x - cx) * D[e.dir][0] + (e.y - cy) * D[e.dir][1] : 0;
+      if (Math.abs(e.x - cx) < 1e-6 && Math.abs(e.y - cy) < 1e-6) {
+        e.x = cx; e.y = cy; if (onCenter) onCenter(e);
+        var nd = choose(e); e.dir = nd; if (nd < 0) return;
+        if (wall(cx + D[nd][0], cy + D[nd][1])) { e.dir = -1; return; }
+        off = 0;
+      }
+      if (e.dir < 0) return;
+      var rem = off < 0 ? -off : 1 - off, m = Math.min(dist, rem);
+      e.x += D[e.dir][0] * m; e.y += D[e.dir][1] * m; dist -= m;
+      if (m >= rem - 1e-9) { e.x = Math.round(e.x); e.y = Math.round(e.y); }
+    }
+  }
+
+  /* the evaluator's child: heads for the nearest berry, swerves from a beetle he notices close by,
+     and sometimes just picks a way. He presses a direction; the game applies it at the next turn. */
+  function kid(sim, k, rng) {
+    var px = Math.round(sim.p.x), py = Math.round(sim.p.y), pd = bfs(px, py), best = null, bd = 1e9;
+    Object.keys(sim.dots).forEach(function (key) { var a = key.split(','), dd = pd[+a[0] + +a[1] * W]; if (dd >= 0 && dd < bd) { bd = dd; best = [+a[0], +a[1]]; } });
+    if (!best) return {};
+    var td = bfs(best[0], best[1]), opts = [];
+    for (var i = 0; i < 4; i++) if (!wall(px + D[i][0], py + D[i][1])) opts.push(i);
+    var danger = sim.bugs.filter(function (b) { return b.wait <= 0 && !(sim.scaredT > 0 && b.scared) && Math.abs(b.x - px) + Math.abs(b.y - py) <= 3.2 && rng() > k.mistake; });
+    function score(i) { var nx = px + D[i][0], ny = py + D[i][1], s = td[nx + ny * W];
+      danger.forEach(function (b) { var bdist = bfs(Math.round(b.x), Math.round(b.y))[nx + ny * W]; if (bdist <= 2) s += 30 - bdist * 8; }); return s; }
+    opts.sort(function (a, b) { return score(a) - score(b); });
+    var pick = rng() < k.mistake * 0.6 ? opts[Math.floor(rng() * opts.length)] : opts[0];
+    return { dir: 'RDLU'[pick] };
+  }
+  KG.games.berry = { make: make, kid: kid, maxT: 300 };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script>
+/* Berry Dash, the pictures */
+(function () {
+  var G = KG.games.berry, TAU = Math.PI * 2;
+  var BUG = [['#FF4F9A', '#B3125A'], ['#8B5CF6', '#5427B8'], ['#FF7A1A', '#B44A00'], ['#2F7BFF', '#1449B8']];
+  var fx = [], TOP = KG.atlas('top');
+  function layout(sim, view) {
+    var topPad = 64, botPad = document.body.classList.contains('kg-touch') ? 250 : 16;
+    var cw = view.w - 16, ch = view.h - topPad - botPad, s = Math.min(cw / sim.W, ch / sim.H);
+    if (s < 22) { botPad = 16; ch = view.h - topPad - botPad; s = Math.min(cw / sim.W, ch / sim.H); }
+    return { s: s, ox: (view.w - s * sim.W) / 2, oy: topPad + (ch - s * sim.H) / 2 };
+  }
+  function hedge(c, x, y, s, sim, t) {
+    var g = c.createLinearGradient(0, y, 0, y + s); g.addColorStop(0, '#3DD17A'); g.addColorStop(1, '#138A47');
+    c.fillStyle = g; c.beginPath(); c.roundRect(x + 1, y + 1, s - 2, s - 2, s * 0.32); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.ellipse(x + s * 0.35, y + s * 0.3, s * 0.22, s * 0.12, -0.4, 0, TAU); c.fill();
+    var gx = Math.round(x / s * 7 + y / s * 13) % 5;
+    if (gx === 0) { var fy = y + s * 0.65, fxp = x + s * 0.68; c.fillStyle = ['#FFC21A', '#FF4F9A', '#FFFFFF'][(x / s | 0) % 3];
+      for (var i = 0; i < 5; i++) { c.beginPath(); c.arc(fxp + Math.cos(i / 5 * TAU + t * 0.5) * s * 0.09, fy + Math.sin(i / 5 * TAU + t * 0.5) * s * 0.09, s * 0.07, 0, TAU); c.fill(); }
+      c.fillStyle = '#FF7A1A'; c.beginPath(); c.arc(fxp, fy, s * 0.06, 0, TAU); c.fill(); }
+  }
+  function draw(c, sim, view) {
+    var t = view.t, dpr = view.dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var sky = c.createLinearGradient(0, 0, 0, view.h); sky.addColorStop(0, '#2B1E5C'); sky.addColorStop(0.6, '#5B3C8F'); sky.addColorStop(1, '#F59E6B');
+    c.fillStyle = sky; c.fillRect(0, 0, view.w, view.h);
+    for (var i = 0; i < 40; i++) { var sx = (i * 97.3) % view.w, sy = (i * 53.7) % (view.h * 0.5); c.fillStyle = 'rgba(255,255,255,' + (0.3 + 0.3 * Math.sin(t * 2 + i)) + ')'; c.fillRect(sx, sy, 2, 2); }
+    var L = layout(sim, view), s = L.s;
+    c.save(); c.translate(L.ox, L.oy);
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.roundRect(-6, 4, sim.W * s + 12, sim.H * s + 8, 22); c.fill();
+    if (TOP.ready) { clayBoard(c, sim, s, t); c.restore(); return; }
+    for (var y = 0; y < sim.H; y++) for (var x = 0; x < sim.W; x++) {
+      if (sim.MAP[y][x] === '#') hedge(c, x * s, y * s, s, sim, t);
+      else { c.fillStyle = (x + y) % 2 ? '#B8E86B' : '#A6DD5A'; c.fillRect(x * s, y * s, s + 0.5, s + 0.5); }
+    }
+    Object.keys(sim.dots).forEach(function (k) {
+      var a = k.split(','), x = (+a[0] + 0.5) * s, y = (+a[1] + 0.5) * s, v = sim.dots[k];
+      if (v === 2) { var pulse = 1 + 0.12 * Math.sin(t * 5);
+        c.fillStyle = 'rgba(255,214,80,.35)'; c.beginPath(); c.arc(x, y, s * 0.42 * pulse, 0, TAU); c.fill();
+        c.fillStyle = '#C98A1A'; c.beginPath(); c.ellipse(x, y + s * 0.06, s * 0.2 * pulse, s * 0.24 * pulse, 0, 0, TAU); c.fill();
+        c.fillStyle = '#7A4A12'; c.beginPath(); c.ellipse(x, y - s * 0.12, s * 0.23 * pulse, s * 0.1, 0, 0, TAU); c.fill();
+        c.fillStyle = '#FFE58A'; c.beginPath(); c.arc(x - s * 0.06, y + s * 0.02, s * 0.05, 0, TAU); c.fill();
+      } else { var col = ((+a[0] * 3 + +a[1]) % 3), bob = Math.sin(t * 3 + +a[0] + +a[1] * 2) * s * 0.03;
+        c.fillStyle = ['#E8344E', '#4D5BFF', '#B03AE0'][col]; c.beginPath(); c.arc(x, y + bob, s * 0.13, 0, TAU); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(x - s * 0.04, y - s * 0.04 + bob, s * 0.04, 0, TAU); c.fill();
+        c.fillStyle = '#1E9E5A'; c.beginPath(); c.ellipse(x + s * 0.05, y - s * 0.13 + bob, s * 0.06, s * 0.03, -0.6, 0, TAU); c.fill(); }
+    });
+    sim.bugs.forEach(function (b, i) { drawBug(c, b, s, t, sim, i); });
+    drawPip(c, sim, s, t);
+    fx = fx.filter(function (f) { f.a -= 0.03; return f.a > 0; });
+    fx.forEach(function (f) { c.globalAlpha = f.a; c.fillStyle = f.c; for (var k = 0; k < 6; k++) { var r = (1 - f.a) * s * 0.9; c.beginPath(); c.arc(f.x * s + s / 2 + Math.cos(k / 6 * TAU) * r, f.y * s + s / 2 + Math.sin(k / 6 * TAU) * r, s * 0.06, 0, TAU); c.fill(); } c.globalAlpha = 1; });
+    c.restore();
+  }
+  /* The clay board: flat grass, then each row's hedges, berries and creatures in order, so a hedge
+     in front overlaps whatever stands behind it. One Blender unit is one tile. */
+  function clayBoard(c, sim, s, t) {
+    var u = s * 1.02;
+    for (var y = 0; y < sim.H; y++) for (var x = 0; x < sim.W; x++) { c.fillStyle = (x + y) % 2 ? '#B8E86B' : '#A6DD5A'; c.fillRect(x * s, y * s, s + 0.5, s + 0.5); }
+    for (y = 0; y < sim.H; y++) for (x = 0; x < sim.W; x++) if (sim.MAP[y][x] === '#') { c.fillStyle = 'rgba(30,90,40,.55)'; c.beginPath(); c.roundRect(x * s + 1, y * s + 2, s - 2, s - 2, s * 0.3); c.fill(); }
+    var movers = sim.bugs.map(function (b, i) { return { y: b.y, f: function () { clayBug(c, b, s, u, t, sim, i); } }; });
+    movers.push({ y: sim.p.y, f: function () { clayPip(c, sim, s, u, t); } });
+    for (y = 0; y < sim.H; y++) {
+      for (x = 0; x < sim.W; x++) {
+        var cx = (x + 0.5) * s, cy = (y + 0.62) * s;
+        if (sim.MAP[y][x] === '#') KG.sprite(c, TOP, 'hedge' + ((x * 7 + y * 3) % 3), cx, cy + s * 0.12, u * 1.08);
+        var v = sim.dots[x + ',' + y];
+        if (v === 2) KG.sprite(c, TOP, 'acorn', cx, cy + Math.sin(t * 5) * s * 0.04, u * (1.25 + 0.1 * Math.sin(t * 5)));
+        else if (v) KG.sprite(c, TOP, 'berry' + ((x * 3 + y) % 3), cx, cy + Math.sin(t * 3 + x + y * 2) * s * 0.03, u * 1.1);
+      }
+      movers.forEach(function (m) { if (Math.round(m.y) === y) m.f(); });
+    }
+    fx = fx.filter(function (f) { f.a -= 0.03; return f.a > 0; });
+    fx.forEach(function (f) { c.globalAlpha = f.a; c.fillStyle = f.c; for (var k = 0; k < 6; k++) { var r = (1 - f.a) * s * 0.9; c.beginPath(); c.arc(f.x * s + s / 2 + Math.cos(k / 6 * TAU) * r, f.y * s + s / 2 + Math.sin(k / 6 * TAU) * r, s * 0.06, 0, TAU); c.fill(); } c.globalAlpha = 1; });
+  }
+  function clayPip(c, sim, s, u, t) {
+    var p = sim.p; if (sim.hurtT > 0 && Math.floor(sim.hurtT * 8) % 2) return;
+    var fr = p.dir >= 0 ? Math.floor(t * 8) % 2 : 0, hop = p.dir >= 0 ? Math.abs(Math.sin(t * 16)) * s * 0.06 : 0;
+    KG.sprite(c, TOP, 'pip_' + 'RDLU'[p.face] + fr, (p.x + 0.5) * s, (p.y + 0.72) * s - hop, u * 1.05);
+  }
+  function clayBug(c, b, s, u, t, sim, i) {
+    var scared = sim.scaredT > 0 && b.scared, fr = Math.floor(t * 9 + i) % 2, x = (b.x + 0.5) * s, y = (b.y + 0.7) * s;
+    KG.sprite(c, TOP, scared ? 'bugdizzy_' + fr : 'bug' + b.hue + '_' + fr, x, y + Math.sin(t * 10 + i) * s * 0.03, u * 1.05,
+      { rot: scared ? Math.sin(t * 8) * 0.25 : 0, alpha: scared && sim.scaredT < 2 && Math.floor(t * 8) % 2 ? 0.6 : 1 });
+    if (b.wait > 0) { c.fillStyle = '#fff'; c.font = '600 ' + (s * 0.4) + 'px sans-serif'; c.fillText('z', x + s * 0.25, y - s * 0.7 - (t % 1) * s * 0.25); }
+  }
+  function drawPip(c, sim, s, t) {
+    var p = sim.p, x = (p.x + 0.5) * s, y = (p.y + 0.5) * s, ang = [0, Math.PI / 2, Math.PI, -Math.PI / 2][p.face];
+    var blink = sim.hurtT > 0 && Math.floor(sim.hurtT * 8) % 2;
+    if (blink) return;
+    var waddle = p.dir >= 0 ? Math.sin(t * 18) * 0.08 : 0;
+    c.save(); c.translate(x, y); c.rotate(waddle);
+    var flip = p.face === 2 ? -1 : 1; c.scale(flip, 1);
+    var ux = p.face === 1 || p.face === 3 ? 0 : 1;
+    c.fillStyle = '#6B3E1F';
+    for (var i = 0; i < 9; i++) { var a = Math.PI * 0.55 + i / 8 * Math.PI * 1.0; c.beginPath(); c.moveTo(Math.cos(a) * s * 0.18, Math.sin(a) * s * 0.18); c.lineTo(Math.cos(a + 0.1) * s * 0.48, Math.sin(a + 0.1) * s * 0.48); c.lineTo(Math.cos(a + 0.35) * s * 0.18, Math.sin(a + 0.35) * s * 0.18); c.fill(); }
+    c.fillStyle = '#8A5530'; c.beginPath(); c.arc(-s * 0.04, 0, s * 0.33, 0, TAU); c.fill();
+    c.fillStyle = '#F6D7A7'; c.beginPath(); c.ellipse(s * 0.16, s * 0.05, s * 0.2, s * 0.17, 0, 0, TAU); c.fill();
+    c.fillStyle = '#0E1B2B'; c.beginPath(); c.arc(s * 0.36, s * 0.03, s * 0.06, 0, TAU); c.fill();
+    c.beginPath(); c.arc(s * 0.16, -s * 0.05, s * 0.045, 0, TAU); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(s * 0.175, -s * 0.065, s * 0.016, 0, TAU); c.fill();
+    c.fillStyle = '#FF8FB1'; c.beginPath(); c.arc(s * 0.2, s * 0.1, s * 0.04, 0, TAU); c.fill();
+    c.restore();
+    if (p.face === 3 || p.face === 1) { /* a little arrow so up and down read */ c.fillStyle = 'rgba(255,255,255,.8)'; c.beginPath(); var dy = p.face === 3 ? -1 : 1; c.moveTo(x, y + dy * s * 0.6); c.lineTo(x - s * 0.1, y + dy * s * 0.45); c.lineTo(x + s * 0.1, y + dy * s * 0.45); c.fill(); }
+  }
+  function drawBug(c, b, s, t, sim, i) {
+    var x = (b.x + 0.5) * s, y = (b.y + 0.5) * s, scared = sim.scaredT > 0 && b.scared, col = BUG[b.hue];
+    var sleepy = b.wait > 0;
+    c.save(); c.translate(x, y + Math.sin(t * 10 + i) * s * 0.03);
+    c.strokeStyle = '#0E1B2B'; c.lineWidth = s * 0.05; c.lineCap = 'round';
+    for (var k = -1; k <= 1; k++) { var w = Math.sin(t * 20 + k) * s * 0.05; c.beginPath(); c.moveTo(-s * 0.28, k * s * 0.14); c.lineTo(-s * 0.42, k * s * 0.2 + w); c.moveTo(s * 0.28, k * s * 0.14); c.lineTo(s * 0.42, k * s * 0.2 - w); c.stroke(); }
+    var g = c.createRadialGradient(-s * 0.1, -s * 0.12, s * 0.05, 0, 0, s * 0.36);
+    g.addColorStop(0, scared ? '#E9F2FF' : '#fff'); g.addColorStop(0.25, scared ? '#A9C4F5' : col[0]); g.addColorStop(1, scared ? '#6F86C2' : col[1]);
+    c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, s * 0.33, s * 0.36, 0, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(14,27,43,.5)'; c.lineWidth = s * 0.03; c.beginPath(); c.moveTo(0, -s * 0.2); c.lineTo(0, s * 0.34); c.stroke();
+    c.fillStyle = 'rgba(14,27,43,.45)'; [[-0.14, 0.05], [0.15, 0.12], [-0.1, 0.2], [0.12, -0.05]].forEach(function (q) { c.beginPath(); c.arc(q[0] * s, q[1] * s, s * 0.045, 0, TAU); c.fill(); });
+    c.fillStyle = '#0E1B2B'; c.beginPath(); c.ellipse(0, -s * 0.3, s * 0.2, s * 0.13, 0, 0, TAU); c.fill();
+    if (scared) { c.strokeStyle = '#fff'; c.lineWidth = s * 0.035; [-0.08, 0.08].forEach(function (ex) { c.beginPath(); c.arc(ex * s, -s * 0.31, s * 0.04, t * 10, t * 10 + 4.5); c.stroke(); }); }
+    else if (sleepy) { c.strokeStyle = '#fff'; c.lineWidth = s * 0.03; [-0.08, 0.08].forEach(function (ex) { c.beginPath(); c.arc(ex * s, -s * 0.32, s * 0.04, 0.2, Math.PI - 0.2); c.stroke(); });
+      c.fillStyle = '#fff'; c.font = '600 ' + (s * 0.3) + 'px sans-serif'; c.fillText('z', s * 0.2, -s * 0.45 - (t % 1) * s * 0.2); }
+    else { [-0.08, 0.08].forEach(function (ex) { c.fillStyle = '#fff'; c.beginPath(); c.arc(ex * s, -s * 0.32, s * 0.06, 0, TAU); c.fill();
+      var dx = Math.sign(sim.p.x - b.x) * s * 0.02, dy = Math.sign(sim.p.y - b.y) * s * 0.02; c.fillStyle = '#0E1B2B'; c.beginPath(); c.arc(ex * s + dx, -s * 0.32 + dy, s * 0.03, 0, TAU); c.fill(); }); }
+    c.restore();
+  }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect x="0" y="0" width="260" height="150" rx="26" fill="#B8E86B"/>' +
+    '<rect x="14" y="14" width="232" height="26" rx="13" fill="#2DB866"/><rect x="14" y="110" width="232" height="26" rx="13" fill="#2DB866"/>' +
+    '<circle cx="150" cy="75" r="9" fill="#E8344E"/><circle cx="180" cy="75" r="9" fill="#4D5BFF"/><circle cx="210" cy="75" r="9" fill="#B03AE0"/>' +
+    '<g transform="translate(92 75)"><path d="M-30 -10 L-46 -20 L-28 -22 L-40 -36 L-20 -28 L-18 -44 L-6 -30 L4 -40 L6 -26" fill="#6B3E1F"/><circle r="28" fill="#8A5530"/><ellipse cx="14" cy="5" rx="17" ry="14" fill="#F6D7A7"/><circle cx="31" cy="3" r="5" fill="#0E1B2B"/><circle cx="14" cy="-4" r="4" fill="#0E1B2B"/></g>' +
+    '<g transform="translate(36 75)"><ellipse rx="18" ry="20" fill="#FF4F9A"/><ellipse cy="-16" rx="11" ry="7" fill="#0E1B2B"/><circle cx="-4" cy="-17" r="3.5" fill="#fff"/><circle cx="5" cy="-17" r="3.5" fill="#fff"/></g></svg>';
+  KG.boot({
+    id: 'berry', title: 'Berry Dash', bg: '#2B1E5C', controls: 'dpad', art: art,
+    how: 'Eat berries till the counter says zero. Dodge the beetles! A golden acorn makes them dizzy.',
+    make: G.make, draw: draw,
+    hud: function (sim) { return [{ icon: 'heart', text: sim.hearts }, { svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="#E8344E"/><circle cx="9" cy="10" r="2.4" fill="#fff" opacity=".7"/><ellipse cx="15" cy="5" rx="4" ry="2" fill="#1E9E5A"/></svg>', text: sim.left }]; },
+    onEvent: function (ev, sim) { var s = ev.s || ev; KG.play(s, ev.k); if (s === 'coin' || s === 'boost') fx.push({ x: sim.p.x, y: sim.p.y, a: 1, c: s === 'boost' ? '#FFC21A' : '#fff' }); }
+  });
+})();
+</script>
+</body>
+</html>

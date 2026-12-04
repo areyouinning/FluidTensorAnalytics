@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Firefly Maze | FluidTA</title>
+<meta name="description" content="Kiddo's Games: guide Glim the firefly through a night maze to the glowing jar before the lantern runs out.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Firefly Maze, the rules. A fresh maze every round (recursive backtracker, then a few extra
+   openings so there is more than one way). d = 0: four by four, all lit, plenty of lantern.
+   d = 1: twelve by twelve, you only see near you, and the lantern is tight. */
+(function () {
+  var KG = window.KG, D = [[1, 0], [0, 1], [-1, 0], [0, -1]], NAME = { R: 0, D: 1, L: 2, U: 3 };
+  function gen(n, rng, loops) {
+    /* open[c] bit k set means you can leave cell c in direction k */
+    var open = new Uint8Array(n * n), seen = new Uint8Array(n * n), st = [0]; seen[0] = 1;
+    while (st.length) { var c = st[st.length - 1], x = c % n, y = (c / n) | 0, opts = [];
+      for (var k = 0; k < 4; k++) { var nx = x + D[k][0], ny = y + D[k][1]; if (nx >= 0 && ny >= 0 && nx < n && ny < n && !seen[nx + ny * n]) opts.push(k); }
+      if (!opts.length) { st.pop(); continue; }
+      var kk = opts[Math.floor(rng() * opts.length)], nc = x + D[kk][0] + (y + D[kk][1]) * n;
+      open[c] |= 1 << kk; open[nc] |= 1 << ((kk + 2) % 4); seen[nc] = 1; st.push(nc); }
+    for (var i = 0; i < loops; i++) { var cx = rng.int(n - 1), cy = rng.int(n), k2 = rng() < 0.5 ? 0 : 1; if (k2 === 1) { cx = rng.int(n); cy = rng.int(n - 1); }
+      var a = cx + cy * n, b = cx + D[k2][0] + (cy + D[k2][1]) * n; open[a] |= 1 << k2; open[b] |= 1 << (k2 + 2); }
+    return open;
+  }
+  function bfs(n, open, s, passUnknown, known) {
+    var dist = new Int16Array(n * n).fill(-1), from = new Int16Array(n * n).fill(-1), q = [s]; dist[s] = 0;
+    for (var i = 0; i < q.length; i++) { var c = q[i], x = c % n, y = (c / n) | 0;
+      for (var k = 0; k < 4; k++) { var nx = x + D[k][0], ny = y + D[k][1]; if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+        var nc = nx + ny * n, can = passUnknown && !known[c] ? true : !!(open[c] & (1 << k));
+        if (can && dist[nc] < 0) { dist[nc] = dist[c] + 1; from[nc] = c; q.push(nc); } } }
+    return { dist: dist, from: from };
+  }
+  function make(d, seed) {
+    var rng = KG.rng(seed), n = Math.round(KG.lerp(4, 12, d)), open = gen(n, rng, Math.round(n * KG.lerp(1.2, 0.2, d)));
+    var goal = n * n - 1, path = bfs(n, open, 0).dist[goal], stepT = 0.2;
+    var vis = d < 0.35 ? 99 : KG.lerp(6, 2.4, (d - 0.35) / 0.65);
+    var drops = []; for (var i = 0; i < 3; i++) { var c = 1 + rng.int(n * n - 2); if (drops.indexOf(c) < 0 && c !== goal) drops.push(c); }
+    var sim = {
+      d: d, n: n, open: open, goal: goal, vis: vis, t: 0, events: [], done: false, won: false, drops: drops,
+      lamp: path * stepT * KG.lerp(4.5, 1.6, d) + 4, lampMax: 0, pos: 0, px: 0, py: 0, from: 0, move: 1, want: -1, stepT: stepT, cool: 0,
+      seen: new Uint8Array(n * n), trail: [],
+      look: function () { var x = this.pos % n, y = (this.pos / n) | 0;
+        for (var c = 0; c < n * n; c++) { var cx = c % n, cy = (c / n) | 0; if (Math.hypot(cx - x, cy - y) <= this.vis) this.seen[c] = 1; } },
+      step: function (dt, inp) {
+        if (this.done) return;
+        this.t += dt; this.lamp -= dt; this.cool -= dt; this.move = Math.min(1, this.move + dt / this.stepT);
+        if (inp && inp.dir) this.want = NAME[inp.dir]; else if (inp && !inp.dir && inp.hold !== true) this.want = -1;
+        if (this.want >= 0 && this.cool <= 0) {
+          var k = this.want;
+          if (this.open[this.pos] & (1 << k)) { this.from = this.pos; this.pos += D[k][0] + D[k][1] * n; this.move = 0; this.cool = this.stepT; this.look(); this.events.push('tick');
+            var di = this.drops.indexOf(this.pos); if (di >= 0) { this.drops.splice(di, 1); this.lamp += 4; this.events.push('star'); }
+            if (this.pos === this.goal) { this.done = true; this.won = true; return; } }
+        }
+        if (this.lamp <= 0) { this.lamp = 0; this.done = true; this.won = false; }
+      }
+    };
+    sim.lampMax = sim.lamp; sim.look();
+    return sim;
+  }
+  /* the evaluator's child: heads for the jar's glow, peeks about three cells down each branch he
+     can see and skips one that plainly dead-ends, prefers places he has not been, and sometimes
+     just takes the wrong branch at a fork. No whole-maze planning: five-year-olds don't. */
+  function deadEnd(sim, from, k, depth) {
+    var n = sim.n, c = from + KG.games.maze.D[k][0] + KG.games.maze.D[k][1] * n, back = (k + 2) % 4;
+    if (c === sim.goal || !sim.seen[c]) return false;
+    if (depth <= 0) return false;
+    var outs = []; for (var i = 0; i < 4; i++) if (i !== back && (sim.open[c] & (1 << i))) outs.push(i);
+    if (!outs.length) return true;
+    return outs.every(function (i) { return deadEnd(sim, c, i, depth - 1); });
+  }
+  function kid(sim, k, rng) {
+    var n = sim.n, D = KG.games.maze.D, gx = sim.goal % n, gy = (sim.goal / n) | 0;
+    if (!sim.visits) sim.visits = new Uint8Array(n * n);
+    if (sim.lastKid !== sim.pos) { sim.visits[sim.pos]++; sim.lastKid = sim.pos; }
+    var opts = [];
+    for (var i = 0; i < 4; i++) if (sim.open[sim.pos] & (1 << i)) opts.push(i);
+    var scored = opts.map(function (i) { var c = sim.pos + D[i][0] + D[i][1] * n, x = c % n, y = (c / n) | 0;
+      var sc = Math.hypot(x - gx, y - gy) + sim.visits[c] * 2.5 + (deadEnd(sim, sim.pos, i, 3) ? 40 : 0); return { i: i, sc: sc }; });
+    scored.sort(function (a, b) { return a.sc - b.sc; });
+    var pick = scored.length > 1 && rng() < k.mistake * 1.5 ? scored[1 + rng.int(scored.length - 1)].i : scored[0].i;
+    return { dir: 'RDLU'[pick] };
+  }  KG.games.maze = { make: make, kid: kid, maxT: 120, D: D };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script>
+/* Firefly Maze, the pictures */
+(function () {
+  var G = KG.games.maze, TAU = Math.PI * 2, L = { s: 1, ox: 0, oy: 0 }, bugs = [], fog = null, TOP = KG.atlas('top'), moss = null;
+  for (var i = 0; i < 30; i++) bugs.push([Math.random(), Math.random(), Math.random() * 6]);
+  function layout(sim, view) {
+    var top = 66, bot = document.body.classList.contains('kg-touch') ? 250 : 20, ch = view.h - top - bot;
+    if (ch < view.w * 0.5) { bot = 20; ch = view.h - top - bot; }
+    var s = Math.min((view.w - 24) / sim.n, ch / sim.n); L = { s: s, ox: (view.w - s * sim.n) / 2, oy: top + (ch - s * sim.n) / 2 }; return L;
+  }
+  function draw(c, sim, view) {
+    var t = view.t, dpr = view.dpr, n = sim.n; c.setTransform(dpr, 0, 0, dpr, 0, 0); layout(sim, view); var s = L.s;
+    var sky = c.createLinearGradient(0, 0, 0, view.h); sky.addColorStop(0, '#070B24'); sky.addColorStop(1, '#1B2A55'); c.fillStyle = sky; c.fillRect(0, 0, view.w, view.h);
+    c.fillStyle = '#F7F1C8'; c.beginPath(); c.arc(view.w * 0.85, 90, 34, 0, TAU); c.fill(); c.fillStyle = '#1B2554'; c.beginPath(); c.arc(view.w * 0.85 + 14, 82, 30, 0, TAU); c.fill();
+    bugs.forEach(function (b) { var x = (b[0] * view.w + Math.sin(t * 0.5 + b[2]) * 30), y = (b[1] * view.h + Math.cos(t * 0.4 + b[2]) * 20), a = 0.4 + 0.4 * Math.sin(t * 2 + b[2] * 3);
+      c.fillStyle = 'rgba(255,240,120,' + a + ')'; c.beginPath(); c.arc(x, y, 2.5, 0, TAU); c.fill(); });
+    c.save(); c.translate(L.ox, L.oy);
+    var g = c.createLinearGradient(0, 0, 0, n * s); g.addColorStop(0, '#1F4D3A'); g.addColorStop(1, '#173A2E');
+    c.fillStyle = g; c.beginPath(); c.roundRect(-8, -8, n * s + 16, n * s + 16, 18); c.fill();
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) { c.fillStyle = (x + y) % 2 ? 'rgba(120,200,140,.10)' : 'rgba(120,200,140,.04)'; c.fillRect(x * s, y * s, s, s); }
+    /* the glowing trail behind Glim */
+    var fx = sim.pos % n, fy = (sim.pos / n) | 0, ox = sim.from % n, oy = (sim.from / n) | 0, e = 1 - Math.pow(1 - sim.move, 3);
+    var gx = (ox + (fx - ox) * e + 0.5) * s, gy = (oy + (fy - oy) * e + 0.5) * s;
+    if (!sim.trail.length || Math.hypot(sim.trail[sim.trail.length - 1][0] - gx, sim.trail[sim.trail.length - 1][1] - gy) > s * 0.15) sim.trail.push([gx, gy, t]);
+    sim.trail = sim.trail.filter(function (p) { return t - p[2] < 2.5; });
+    sim.trail.forEach(function (p) { var a = 1 - (t - p[2]) / 2.5; c.fillStyle = 'rgba(255,230,110,' + a * 0.5 + ')'; c.beginPath(); c.arc(p[0], p[1], s * 0.08 * a + 1, 0, TAU); c.fill(); });
+    /* hedge walls: drawn on the open-bit picture, thick and rounded */
+    c.lineCap = 'round'; c.lineWidth = Math.max(4, s * 0.2);
+    function walls(color, off) { c.strokeStyle = color; c.beginPath();
+      for (var y2 = 0; y2 < n; y2++) for (var x2 = 0; x2 < n; x2++) { var o = sim.open[x2 + y2 * n];
+        if (!(o & 2)) { c.moveTo(x2 * s, (y2 + 1) * s + off); c.lineTo((x2 + 1) * s, (y2 + 1) * s + off); }
+        if (!(o & 1)) { c.moveTo((x2 + 1) * s, y2 * s + off); c.lineTo((x2 + 1) * s, (y2 + 1) * s + off); }
+        if (y2 === 0) { c.moveTo(x2 * s, off); c.lineTo((x2 + 1) * s, off); }
+        if (x2 === 0) { c.moveTo(0, y2 * s + off); c.lineTo(0, (y2 + 1) * s + off); } }
+      c.stroke(); }
+    walls('#0C2219', s * 0.08); walls('#3FB872', 0); c.lineWidth = Math.max(1.5, s * 0.05); walls('rgba(190,255,200,.45)', -s * 0.04);
+    if (TOP.ready) { /* clay moss along every wall, back rows first */
+      if (!moss || moss.sim !== sim) { moss = { sim: sim, pts: [] }; var seen2 = {};
+        function add(x, y) { var k = x.toFixed(2) + ',' + y.toFixed(2); if (!seen2[k]) { seen2[k] = 1; moss.pts.push([x, y, (x * 7 + y * 13) % 2]); } }
+        for (var y4 = 0; y4 < n; y4++) for (var x4 = 0; x4 < n; x4++) { var o4 = sim.open[x4 + y4 * n];
+          if (!(o4 & 2)) [0, 1, 2, 3].forEach(function (q) { add(x4 + q / 3, y4 + 1); });
+          if (!(o4 & 1)) [0, 1, 2, 3].forEach(function (q) { add(x4 + 1, y4 + q / 3); });
+          if (y4 === 0) [0, 1, 2, 3].forEach(function (q) { add(x4 + q / 3, 0); });
+          if (x4 === 0) [0, 1, 2, 3].forEach(function (q) { add(0, y4 + q / 3); }); }
+        moss.pts.sort(function (a, b) { return a[1] - b[1]; }); }
+      moss.pts.forEach(function (p) { KG.sprite(c, TOP, 'moss' + p[2], p[0] * s, p[1] * s + s * 0.12, s * 0.62); });
+      sim.drops.forEach(function (dc) { KG.sprite(c, TOP, 'drop', (dc % n + 0.5) * s, ((dc / n | 0) + 0.65) * s + Math.sin(t * 4 + dc) * s * 0.04, s * 0.75); });
+    }
+    if (!TOP.ready) sim.drops.forEach(function (dc) { var x3 = (dc % n + 0.5) * s, y3 = ((dc / n | 0) + 0.5) * s, p = 1 + 0.15 * Math.sin(t * 4 + dc);
+      var rg = c.createRadialGradient(x3, y3, 1, x3, y3, s * 0.4 * p); rg.addColorStop(0, 'rgba(140,220,255,1)'); rg.addColorStop(1, 'rgba(140,220,255,0)'); c.fillStyle = rg; c.beginPath(); c.arc(x3, y3, s * 0.4 * p, 0, TAU); c.fill();
+      c.fillStyle = '#D9F4FF'; c.beginPath(); c.moveTo(x3, y3 - s * 0.18); c.quadraticCurveTo(x3 + s * 0.14, y3 + s * 0.05, x3, y3 + s * 0.12); c.quadraticCurveTo(x3 - s * 0.14, y3 + s * 0.05, x3, y3 - s * 0.18); c.fill(); });
+    /* the dark: only near Glim, plus a dim memory of places already seen */
+    if (sim.vis < 50) {
+      if (!fog || fog.width !== view.canvas.width || fog.height !== view.canvas.height) { fog = document.createElement('canvas'); fog.width = view.canvas.width; fog.height = view.canvas.height; }
+      var f = fog.getContext('2d'); f.setTransform(1, 0, 0, 1, 0, 0); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, fog.width, fog.height);
+      f.setTransform(dpr, 0, 0, dpr, dpr * L.ox, dpr * L.oy);
+      f.fillStyle = 'rgba(4,8,24,.97)'; f.fillRect(-12, -12, n * s + 24, n * s + 24);
+      f.globalCompositeOperation = 'destination-out';
+      f.fillStyle = 'rgba(0,0,0,.45)'; for (var cI = 0; cI < n * n; cI++) if (sim.seen[cI]) f.fillRect((cI % n) * s - 1, ((cI / n) | 0) * s - 1, s + 2, s + 2);
+      var R = (sim.vis + 0.5) * s, rg2 = f.createRadialGradient(gx, gy, R * 0.4, gx, gy, R); rg2.addColorStop(0, 'rgba(0,0,0,1)'); rg2.addColorStop(1, 'rgba(0,0,0,0)');
+      f.fillStyle = rg2; f.beginPath(); f.arc(gx, gy, R, 0, TAU); f.fill();
+      c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(fog, 0, 0); c.setTransform(dpr, 0, 0, dpr, dpr * L.ox, dpr * L.oy);
+    }
+    /* the jar: always glowing, so he knows where to go */
+    var jx = (sim.goal % n + 0.5) * s, jy = ((sim.goal / n | 0) + 0.5) * s, jp = 1 + 0.1 * Math.sin(t * 3);
+    var jg = c.createRadialGradient(jx, jy, 2, jx, jy, s * 0.9 * jp); jg.addColorStop(0, 'rgba(255,220,100,.9)'); jg.addColorStop(1, 'rgba(255,200,80,0)'); c.fillStyle = jg; c.beginPath(); c.arc(jx, jy, s * 0.9 * jp, 0, TAU); c.fill();
+    if (TOP.ready) KG.sprite(c, TOP, 'jar', jx, jy + s * 0.3, s * 0.85); else {
+    c.fillStyle = 'rgba(220,240,255,.8)'; c.beginPath(); c.roundRect(jx - s * 0.22, jy - s * 0.22, s * 0.44, s * 0.5, s * 0.1); c.fill();
+    c.fillStyle = '#B07A3A'; c.fillRect(jx - s * 0.25, jy - s * 0.3, s * 0.5, s * 0.1);
+    c.fillStyle = '#FFE27A'; c.beginPath(); c.arc(jx, jy + s * 0.05, s * 0.1, 0, TAU); c.fill(); }
+    /* Glim */
+    var gl = c.createRadialGradient(gx, gy, 1, gx, gy, s * 0.7); gl.addColorStop(0, 'rgba(255,240,140,.8)'); gl.addColorStop(1, 'rgba(255,240,140,0)'); c.fillStyle = gl; c.beginPath(); c.arc(gx, gy, s * 0.7, 0, TAU); c.fill();
+    if (TOP.ready) { KG.sprite(c, TOP, 'firefly_' + (Math.floor(t * 14) % 2), gx, gy + s * 0.22 + Math.sin(t * 6) * s * 0.04, s * 1.15); c.restore(); lanternBar(c, sim, view); return; }
+    var wing = Math.sin(t * 40) * 0.5;
+    c.fillStyle = 'rgba(220,240,255,.75)'; c.beginPath(); c.ellipse(gx - s * 0.12, gy - s * 0.16, s * 0.16, s * 0.08, -0.6 + wing, 0, TAU); c.ellipse(gx + s * 0.12, gy - s * 0.16, s * 0.16, s * 0.08, 0.6 - wing, 0, TAU); c.fill();
+    c.fillStyle = '#FFE14D'; c.beginPath(); c.ellipse(gx, gy + s * 0.1, s * 0.15, s * 0.17, 0, 0, TAU); c.fill();
+    c.fillStyle = '#3B3060'; c.beginPath(); c.arc(gx, gy - s * 0.08, s * 0.15, 0, TAU); c.fill();
+    c.fillStyle = '#fff'; [-1, 1].forEach(function (k) { c.beginPath(); c.arc(gx + k * s * 0.06, gy - s * 0.1, s * 0.045, 0, TAU); c.fill(); });
+    c.fillStyle = '#0E1B2B'; [-1, 1].forEach(function (k) { c.beginPath(); c.arc(gx + k * s * 0.06, gy - s * 0.09, s * 0.022, 0, TAU); c.fill(); });
+    c.restore(); lanternBar(c, sim, view);
+  }
+  /* the lantern bar, so the time left is a picture */
+  function lanternBar(c, sim, view) {
+    var bw = Math.min(260, view.w * 0.5), bx = (view.w - bw) / 2, by = view.h - (document.body.classList.contains('kg-touch') ? 0 : 0) - 14 - 18, fr = sim.lamp / sim.lampMax;
+    c.fillStyle = 'rgba(255,248,236,.25)'; c.beginPath(); c.roundRect(bx, by, bw, 16, 8); c.fill();
+    c.fillStyle = fr > 0.3 ? '#FFC21A' : '#FF7A1A'; c.beginPath(); c.roundRect(bx, by, Math.max(16, bw * fr), 16, 8); c.fill();
+  }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#0D1636"/><g stroke="#3FB872" stroke-width="8" stroke-linecap="round" fill="none"><path d="M30 30h200v90H30zM80 30v50M130 120V70h50M180 30v30"/></g>' +
+    '<circle cx="205" cy="95" r="26" fill="#FFD866" opacity=".35"/><rect x="194" y="84" width="22" height="24" rx="5" fill="#DDEFFF"/><rect x="192" y="80" width="26" height="6" fill="#B07A3A"/>' +
+    '<circle cx="56" cy="56" r="20" fill="#FFF08C" opacity=".4"/><ellipse cx="56" cy="61" rx="7" ry="8" fill="#FFE14D"/><circle cx="56" cy="50" r="7" fill="#3B3060"/><circle cx="53" cy="49" r="2" fill="#fff"/><circle cx="59" cy="49" r="2" fill="#fff"/></svg>';
+  KG.boot({
+    id: 'maze', title: 'Firefly Maze', bg: '#0D1636', controls: 'dpad', art: art,
+    how: 'Fly Glim to the glowing jar before the lantern runs out. Blue drops add more light.',
+    make: G.make, draw: draw,
+    hud: function (sim) { return [{ icon: 'clock', text: Math.ceil(sim.lamp) }]; },
+    onEvent: function (ev) { if (ev === 'tick') KG.sfx.tick(); else KG.play(ev); }
+  });
+})();
+</script>
+</body>
+</html>

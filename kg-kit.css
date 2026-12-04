@@ -1,0 +1,74 @@
+/* Kiddo's Games: the shared frame. Chunky, soft and bright; the games bring their own worlds. */
+@import url('/fta-tokens.css');
+:root {
+  --kg-ink: #0E1B2B; --kg-cream: #FFF8EC; --kg-gold: #FFC21A; --kg-orange: #FF7A1A; --kg-pink: #FF4F9A;
+  --kg-blue: #2F7BFF; --kg-green: #22B45E; --kg-purple: #8B5CF6; --kg-sky: #8CCBFF; --kg-red: #F0442E;
+  --kg-shadow: 0 6px 0 rgba(14, 27, 43, .25), 0 14px 30px rgba(14, 27, 43, .22);
+  --kg-press: 0 2px 0 rgba(14, 27, 43, .25), 0 6px 14px rgba(14, 27, 43, .2);
+  color-scheme: light;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--kg-bg, #1d2b53); overflow: hidden; }
+body { font-family: var(--font); color: var(--kg-ink); display: flex; flex-direction: column; height: 100dvh; user-select: none; -webkit-user-select: none; }
+#fta-bar { padding: 0 10px; position: relative; z-index: 5; }
+.kg-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.kg-stage canvas.kg-world { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+/* heads-up line: few things, big, with pictures not words */
+.kg-hud { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 10px; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 3; }
+.kg-hud .grp { display: flex; gap: 8px; flex-wrap: wrap; }
+.kg-pill { display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 248, 236, .92); border-radius: 999px; padding: 4px 14px 4px 6px; font-size: clamp(18px, 3.4vw, 28px); font-weight: 600; box-shadow: 0 3px 0 rgba(14, 27, 43, .2); min-height: 44px; font-variant-numeric: tabular-nums; }
+.kg-pill svg { width: 34px; height: 34px; flex: none; }
+.kg-pill.lvl { padding: 4px 14px; font-size: 18px; gap: 4px; }
+.kg-pill.lvl i { width: 12px; height: 12px; border-radius: 50%; background: rgba(14, 27, 43, .15); display: inline-block; }
+.kg-pill.lvl i.on { background: var(--kg-gold); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .15); }
+.kg-pause { pointer-events: auto; }
+
+/* big soft buttons */
+.kg-btn { appearance: none; border: 0; font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-width: 64px; min-height: 64px; padding: 10px 26px; border-radius: 26px; background: var(--kg-gold); color: var(--kg-ink); font-size: clamp(22px, 4vw, 32px);
+  box-shadow: var(--kg-shadow), inset 0 -6px 0 rgba(0, 0, 0, .12), inset 0 4px 0 rgba(255, 255, 255, .45); transition: transform .15s ease-out, box-shadow .15s ease-out; }
+.kg-btn:active { transform: translateY(4px); box-shadow: var(--kg-press), inset 0 -3px 0 rgba(0, 0, 0, .12); }
+.kg-btn:focus-visible { outline: 4px solid var(--kg-blue); outline-offset: 4px; }
+.kg-btn svg { width: 1.4em; height: 1.4em; }
+.kg-btn.big { min-width: 180px; min-height: 96px; font-size: clamp(28px, 6vw, 44px); border-radius: 34px; }
+.kg-btn.round { padding: 0; width: 64px; border-radius: 50%; }
+.kg-btn.light { background: var(--kg-cream); }
+.kg-btn.green { background: var(--kg-green); color: #fff; }
+
+/* the card over the world: start, win, try again */
+.kg-over { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(14, 27, 43, .35); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); padding: 16px; }
+.kg-over[hidden] { display: none; }
+.kg-card { background: var(--kg-cream); border-radius: 36px; padding: 22px 26px 26px; max-width: 560px; width: 100%; text-align: center;
+  box-shadow: 0 10px 0 rgba(14, 27, 43, .2), 0 30px 60px rgba(14, 27, 43, .35); animation: kg-pop .45s cubic-bezier(.2, 1.6, .4, 1) both; }
+.kg-card h1 { margin: 6px 0 4px; font-size: clamp(30px, 7vw, 52px); font-weight: 600; line-height: 1.05; }
+.kg-card p { margin: 6px 0 14px; font-size: clamp(18px, 3.6vw, 24px); line-height: 1.35; }
+.kg-card .art { width: min(260px, 60vw); height: auto; display: block; margin: 0 auto; }
+.kg-card .row { display: flex; gap: 14px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.kg-card .lvlrow { display: flex; justify-content: center; gap: 6px; margin: 4px 0 10px; }
+.kg-card .lvlrow i { width: 22px; height: 22px; border-radius: 50%; background: rgba(14, 27, 43, .12); }
+.kg-card .lvlrow i.on { background: var(--kg-gold); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .15); }
+.kg-card .lvlrow i.new { animation: kg-pulse 1s ease-in-out 3; }
+.kg-card .how { display: flex; gap: 12px; justify-content: center; margin: 6px 0 8px; }
+.kg-card .how svg { width: 64px; height: 64px; }
+@keyframes kg-pop { from { transform: scale(.6) translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes kg-pulse { 50% { transform: scale(1.5); } }
+
+/* touch controls: only where touch exists */
+.kg-pad { position: absolute; z-index: 4; bottom: max(14px, env(safe-area-inset-bottom)); display: none; touch-action: none; }
+.kg-touch .kg-pad { display: block; }
+.kg-pad button { appearance: none; border: 0; position: absolute; width: 74px; height: 74px; border-radius: 24px; background: rgba(255, 248, 236, .85); box-shadow: 0 5px 0 rgba(14, 27, 43, .3); display: grid; place-items: center; touch-action: none; }
+.kg-pad button svg { width: 40px; height: 40px; }
+.kg-pad button.on { background: var(--kg-gold); transform: translateY(3px); box-shadow: 0 2px 0 rgba(14, 27, 43, .3); }
+.kg-dpad { left: 14px; width: 232px; height: 232px; }
+.kg-dpad .u { left: 79px; top: 0; } .kg-dpad .d { left: 79px; top: 158px; } .kg-dpad .l { left: 0; top: 79px; } .kg-dpad .r { left: 158px; top: 79px; }
+.kg-stick { left: 14px; width: 180px; height: 180px; border-radius: 50%; background: rgba(255, 248, 236, .35); box-shadow: inset 0 0 0 4px rgba(255, 248, 236, .6); }
+.kg-stick .nub { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: var(--kg-cream); box-shadow: 0 5px 0 rgba(14, 27, 43, .3); }
+.kg-jump { right: 18px; width: 120px; height: 120px; }
+.kg-jump button { width: 120px; height: 120px; border-radius: 50%; background: var(--kg-gold); }
+.kg-jump button svg { width: 60px; height: 60px; }
+.kg-steer { left: 0; right: 0; height: 120px; }
+.kg-steer button { width: 120px; height: 110px; border-radius: 34px; }
+.kg-steer .l { left: 14px; } .kg-steer .r { right: 14px; }
+.kg-confetti { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .kg-card { animation: none; } .kg-card .lvlrow i.new { animation: none; outline: 3px solid var(--kg-orange); } }

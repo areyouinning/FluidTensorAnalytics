@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Puddle Racers | FluidTA</title>
+<meta name="description" content="Kiddo's Games: steer your kart around Puddle Park, hit the boost arrows, and beat three critters to the flag.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Puddle Racers, the rules. Steering is 2D physics on the x-z plane; the gas is always on, you only steer.
+   Height is a function of distance along the road: rolling hills, two jump ramps (off the lip you fly
+   and can't steer), and a loop that every kart rides around before carrying on down the straight.
+   d = 0: a wide road, a strong steering helper, slow rivals. d = 1: narrower road, no helper,
+   rivals nearly as fast as you. Win by finishing two laps in first place. */
+(function () {
+  var KG = window.KG, LAPS = 2;
+  var CTRL = [[0, 0], [70, -14], [130, 8], [150, 64], [118, 112], [62, 104], [26, 138], [-34, 150], [-82, 116], [-92, 56], [-58, 22]];
+  function catmull(P, n) {
+    var out = [];
+    for (var i = 0; i < P.length; i++) {
+      var p0 = P[(i - 1 + P.length) % P.length], p1 = P[i], p2 = P[(i + 1) % P.length], p3 = P[(i + 2) % P.length];
+      for (var k = 0; k < n; k++) { var t = k / n, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map(function (j) { return 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3); })); }
+    }
+    return out;
+  }
+  var PTS = catmull(CTRL.map(function (p) { return [p[0] * 0.72, p[1] * 0.72]; }), 24), N = PTS.length, S = [0];
+  for (var i = 1; i <= N; i++) S.push(S[i - 1] + Math.hypot(PTS[i % N][0] - PTS[i - 1][0], PTS[i % N][1] - PTS[i - 1][1]));
+  var LEN = S[N];
+  var TAN = PTS.map(function (p, i) { var q = PTS[(i + 1) % N], r = PTS[(i - 1 + N) % N], dx = q[0] - r[0], dz = q[1] - r[1], l = Math.hypot(dx, dz); return [dx / l, dz / l]; });
+  function at(s) { s = ((s % LEN) + LEN) % LEN; var lo = 0, hi = N; while (hi - lo > 1) { var m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; }
+    var u = (s - S[lo]) / (S[lo + 1] - S[lo]), a = PTS[lo], b = PTS[(lo + 1) % N], ta = TAN[lo];
+    return { x: a[0] + (b[0] - a[0]) * u, z: a[1] + (b[1] - a[1]) * u, tx: ta[0], tz: ta[1], i: lo }; }
+  /* nearest point on the centreline, searched near the last known index */
+  function project(k) {
+    var best = 1e18, bi = k.idx, bu = 0;
+    for (var j = -12; j <= 24; j++) { var i = (k.idx + j + N) % N, a = PTS[i], b = PTS[(i + 1) % N], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
+      var u = KG.clamp(((k.x - a[0]) * dx + (k.z - a[1]) * dz) / L2, 0, 1), px = a[0] + dx * u, pz = a[1] + dz * u, dd = (k.x - px) * (k.x - px) + (k.z - pz) * (k.z - pz);
+      if (dd < best) { best = dd; bi = i; bu = u; } }
+    var a2 = PTS[bi], t = TAN[bi], s = S[bi] + bu * (S[bi + 1] - S[bi]);
+    var lat = (k.x - a2[0]) * t[1] - (k.z - a2[1]) * t[0];
+    var ds = s - k.s; if (ds < -LEN / 2) ds += LEN; if (ds > LEN / 2) ds -= LEN;
+    k.prog += ds; k.s = s; k.idx = bi; k.lat = lat; k.dist = Math.sqrt(best);
+  }
+  var BOOSTS = [45, 120, 185, 245, 310, 370].filter(function (s) { return s < LEN - 30; });
+  var VMAX = 21, GRAV = 20;
+  var HILLS = [[80, 3, 26], [150, 4, 30], [335, 3.5, 28], [395, 2.5, 18]], RAMPS = [278, 458], RAMPH = 1.7, RAMPL = 8, LOOP = 432, LOOPR = 7;
+  function height(s) { s = ((s % LEN) + LEN) % LEN; var h = 0;
+    HILLS.forEach(function (q) { var u = Math.abs(s - q[0]); if (u < q[2]) h += q[1] * 0.5 * (1 + Math.cos(Math.PI * u / q[2])); });
+    RAMPS.forEach(function (r) { var u = s - (r - RAMPL); if (u > 0 && u < RAMPL) h += RAMPH * Math.pow(u / RAMPL, 1.5); });
+    return h; }
+  function onRamp(s) { s = ((s % LEN) + LEN) % LEN; return RAMPS.some(function (r) { return s > r - RAMPL && s < r; }); }
+  function make(d, seed) {
+    var rng = KG.rng(seed), halfW = KG.lerp(10, 6.5, d), assist = KG.lerp(1, 0, Math.min(1, d * 1.3)), aiV = VMAX * KG.lerp(0.55, 0.99, d);
+    var karts = [];
+    var grid = [[-10, -3], [-10, 3], [-17, -3], [-17, 3]];
+    for (var i = 0; i < 4; i++) {
+      var p = at(grid[i][0]), k = { x: p.x + p.tz * grid[i][1] * -1, z: p.z + p.tx * grid[i][1], yaw: Math.atan2(p.tx, p.tz), v: 0, idx: p.i, s: 0, prog: 0, lat: 0, boost: 0, ai: i < 3, id: i,
+        lane: rng.range(-0.4, 0.4) * halfW, skill: rng.range(0.96, 1.04), wob: rng() * 6, done: false, place: 0, finishT: 0, steer: 0,
+        y: 0, vy: 0, air: false, loop: -1, loopLap: -9, lb: null };
+      k.s = ((grid[i][0] % LEN) + LEN) % LEN; k.prog = grid[i][0]; project(k); karts.push(k);
+    }
+    var stars = []; for (var j = 0; j < 8; j++) stars.push({ s: 40 + j * (LEN - 60) / 8, lat: rng.range(-0.6, 0.6) * halfW, on: true, back: 0 });
+    var sim = {
+      d: d, t: -3, LEN: LEN, PTS: PTS, at: at, height: height, onRamp: onRamp, RAMPS: RAMPS, LOOP: LOOP, LOOPR: LOOPR, halfW: halfW, karts: karts, me: karts[3], boosts: BOOSTS, stars: stars, laps: LAPS, events: [], done: false, won: false, finished: 0, lastCount: 4, rng: rng,
+      step: function (dt, inp) {
+        if (this.done) return;
+        this.t += dt;
+        if (this.t < 0) { var c = Math.ceil(-this.t); if (c !== this.lastCount) { this.lastCount = c; this.events.push('tick'); } return; }
+        if (this.lastCount > 0) { this.lastCount = 0; this.events.push('boost'); }
+        var me = this;
+        karts.forEach(function (k) {
+          if (k.done) { k.v *= 0.97; }
+          if (k.loop >= 0) { /* round the loop on rails: the footprint stays put while the kart climbs the circle */
+            k.v = Math.max(k.v, 12); k.loop += k.v * dt; if (k.boost > 0) k.boost -= dt;
+            if (k.loop >= 2 * Math.PI * LOOPR) { k.loop = -1; k.y = height(k.s); k.vy = 0; }
+            return; }
+          var steer = 0, target = VMAX;
+          if (k.ai) {
+            var ahead = at(k.s + 9 + k.v * 0.4), lane = k.lane + Math.sin(me.t * 0.7 + k.wob) * 1.2;
+            var tx = ahead.x + ahead.tz * -lane, tz = ahead.z + ahead.tx * lane;
+            var want = Math.atan2(tx - k.x, tz - k.z), err = wrap(want - k.yaw);
+            steer = KG.clamp(err * 2.5, -1, 1);
+            var gap = k.prog - me.me.prog;
+            target = aiV * k.skill * (gap > 35 ? 0.92 : gap < -35 ? 1.05 : 1);
+          } else {
+            steer = KG.clamp((inp && inp.steer) || 0, -1, 1);
+            /* the helper: quietly turns the nose toward the road ahead */
+            var a2 = at(k.s + 8), want2 = Math.atan2(a2.x - k.x, a2.z - k.z);
+            steer = KG.clamp(steer + assist * KG.clamp(wrap(want2 - k.yaw) * 2, -1, 1) * (steer === 0 ? 1 : 0.5), -1, 1);
+          }
+          k.steer = steer;
+          var off = Math.abs(k.lat) > me.halfW;
+          if (off) target *= 0.55;
+          if (k.boost > 0) { k.boost -= dt; target *= 1.4; }
+          if (k.done) target = 0;
+          k.v += (target - k.v) * Math.min(1, (target > k.v ? 0.9 : 2.2) * dt);
+          k.yaw += steer * 1.7 * Math.min(1, k.v / 8) * (k.air ? 0.15 : 1) * dt;
+          var prog0 = k.prog;
+          k.x += Math.sin(k.yaw) * k.v * dt; k.z += Math.cos(k.yaw) * k.v * dt;
+          project(k);
+          /* up and down: follow the road, or fly when it falls away faster than gravity can pull */
+          var h = height(k.s);
+          if (k.air) { k.airT += dt; k.vy -= GRAV * dt; k.y += k.vy * dt;
+            if (k.y <= h) { k.y = h; k.vy = 0; k.air = false; if (!k.ai && k.airT > 0.3) me.events.push('pop'); } }
+          else { /* look 0.12 s ahead: if a ballistic arc would clear the road, the kart is flying */
+            var vyl = k.vy, tau = 0.12, yb = k.y + vyl * tau - 0.5 * GRAV * tau * tau, grad = (h - height(k.s - 0.4)) / 0.4;
+            if (yb > height(k.s + k.v * tau) + 0.06 && h < k.y - 0.02) { k.air = true; k.airT = 0; k.vy -= GRAV * dt; k.y += k.vy * dt; if (!k.ai && onRamp(k.s - 1.5)) me.events.push('jump'); }
+            else { k.y = h; k.vy = grad * k.v; k.v -= GRAV * 0.35 * grad * dt; } }
+          var dl = wrapS(k.s - LOOP), lap = Math.floor(k.prog / LEN);
+          if (!k.air && k.loop < 0 && dl >= 0 && dl < k.v * dt + 0.5 && k.loopLap !== lap) {
+            var lp = at(LOOP); k.loop = 0; k.loopLap = lap; k.yaw = Math.atan2(lp.tx, lp.tz); k.lb = { x: k.x, z: k.z, y: h };
+            if (!k.ai) me.events.push('whoosh'); }
+          /* soft bumpers keep everyone near the road */
+          var lim = me.halfW + 4;
+          if (Math.abs(k.lat) > lim) { var t2 = TAN[k.idx], push = (Math.abs(k.lat) - lim) * Math.sign(k.lat); k.x -= t2[1] * push; k.z += t2[0] * push; k.v *= 0.9; k.yaw += -Math.sign(k.lat) * 0.04 * Math.sign(wrap(Math.atan2(t2[0], t2[1]) - k.yaw) || 1) * 0; if (!k.ai && !k.bumpT) { me.events.push('bump'); k.bumpT = 0.6; } }
+          if (k.bumpT) k.bumpT = Math.max(0, k.bumpT - dt);
+          BOOSTS.forEach(function (bs) { var ds = wrapS(k.s - bs); if (ds >= 0 && ds < k.v * dt + 0.01 && Math.abs(k.lat) < 3.2) { k.boost = 1.3; if (!k.ai) me.events.push('boost'); } });
+          if (!k.done && k.prog >= LAPS * LEN) { k.done = true; me.finished++; k.place = me.finished; k.finishT = me.t;
+            if (!k.ai) { me.done = true; me.won = k.place === 1; } }
+        });
+        stars.forEach(function (st) { if (!st.on) { st.back -= dt; if (st.back <= 0) st.on = true; return; }
+          var p = at(st.s), sx = p.x + p.tz * -st.lat, sz = p.z + p.tx * st.lat;
+          karts.forEach(function (k) { if (st.on && Math.hypot(k.x - sx, k.z - sz) < 2.2) { st.on = false; st.back = 6; k.boost = Math.max(k.boost, 0.7); if (!k.ai) me.events.push('star'); } }); });
+        for (var a = 0; a < 4; a++) for (var b = a + 1; b < 4; b++) { var A = karts[a], B = karts[b], dx = B.x - A.x, dz = B.z - A.z, dd = Math.hypot(dx, dz);
+          if (dd < 2.4 && dd > 0.01 && A.loop < 0 && B.loop < 0) { var o = (2.4 - dd) / 2 / dd; A.x -= dx * o; A.z -= dz * o; B.x += dx * o; B.z += dz * o; if (!A.ai || !B.ai) me.events.push('pop'); } }
+        if (this.t > 150) { this.done = true; this.won = false; }
+      },
+      place: function () { var me = this.me; return 1 + karts.filter(function (k) { return k !== me && (k.done ? (!me.done || k.place < me.place) : k.prog > me.prog && !me.done); }).length; }
+    };
+    return sim;
+  }
+  function wrap(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
+  function wrapS(ds) { if (ds < -LEN / 2) ds += LEN; if (ds > LEN / 2) ds -= LEN; return ds; }
+
+  /* the evaluator's child: looks a little way up the road and presses left or right when the nose
+     points off it, holding the button for as long as he takes to look again. He drifts wide on
+     bends and now and then forgets to steer. */
+  function kid(sim, k, rng) {
+    var m = sim.me, ahead = at(m.s + 10 + m.v * 0.3), want = Math.atan2(ahead.x - m.x, ahead.z - m.z);
+    var err = wrap(want - m.yaw) + k.steerSd * 0.5 * rng.gauss() - m.lat * 0.02;
+    if (rng() < k.mistake * 0.5) return { steer: 0 };
+    return { steer: Math.abs(err) < 0.12 ? 0 : Math.sign(err) };
+  }
+  KG.games.race = { make: make, kid: kid, maxT: 160 };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script src="/kg-gl.js"></script>
+<script>
+/* Puddle Racers, the pictures */
+(function () {
+  var G = KG.games.race, M4 = KG.M4, R = null, mesh = {}, clay = {}, cam = null, built = null, deco = [];
+  var KART = [[0.94, 0.27, 0.6], [0.55, 0.36, 0.96], [0.13, 0.7, 0.37], [1, 0.5, 0.1]];
+  var FUR = [[0.95, 0.95, 0.95], [0.6, 0.42, 0.3], [0.4, 0.4, 0.45], [1, 0.62, 0.25]];
+  function kartMesh(i) {
+    var m = new R.Mesh(), c = KART[i], f = FUR[i];
+    m.box(1.7, 0.5, 2.6, c, M4.trs(0, 0.55, 0), c.map(function (x) { return Math.min(1, x * 1.15); }));
+    m.box(1.5, 0.35, 0.6, [0.15, 0.15, 0.2], M4.trs(0, 0.75, -1.25));
+    m.box(1.2, 0.3, 0.7, c, M4.trs(0, 0.65, 1.3));
+    [[-0.95, 0.85], [0.95, 0.85], [-0.95, -0.9], [0.95, -0.9]].forEach(function (w) { m.cyl(0.42, 0.42, 0.42, [0.12, 0.12, 0.16], M4.mul(M4.trs(w[0] - (w[0] > 0 ? 0 : 0.42) * 0 - 0.21 * Math.sign(w[0]) + 0.21 * Math.sign(w[0]), 0.42, w[1]), M4.rotZ(Math.PI / 2)), 14, [0.85, 0.85, 0.9]); });
+    m.sphere(0.48, f, M4.trs(0, 1.45, -0.3), 14, 10);
+    [-0.25, 0.25].forEach(function (x) { m.sphere(0.17, f, M4.trs(x * 1.2, 1.85, -0.3), 8, 6); m.sphere(0.08, [0.06, 0.1, 0.17], M4.trs(x * 0.6, 1.5, 0.12), 6, 4); });
+    m.cyl(0.03, 0.03, 0.6, [0.2, 0.2, 0.25], M4.trs(0.6, 0.8, -1.2), 4); m.box(0.05, 0.35, 0.5, [1, 0.76, 0.1], M4.trs(0.6, 1.5, -1.05));
+    return R.upload(m);
+  }
+  function build(gl, sim) {
+    R = R || KG.GL(gl); var Mesh = R.Mesh;
+    if (!mesh.kart) { mesh.kart = [0, 1, 2, 3].map(kartMesh);
+      var tree = new Mesh(); tree.cyl(0.35, 0.25, 3, [0.55, 0.35, 0.2], null, 8); tree.sphere(2.2, [0.25, 0.72, 0.35], M4.trs(0, 4, 0), 12, 8); tree.sphere(1.5, [0.35, 0.82, 0.4], M4.trs(0.8, 5.3, 0.4), 10, 6); mesh.tree = R.upload(tree);
+      var lolly = new Mesh(); lolly.cyl(0.15, 0.15, 3.5, [1, 1, 1], null, 6); lolly.cyl(1.4, 1.4, 0.4, [1, 0.31, 0.6], M4.mul(M4.trs(0, 4.5, 0), M4.rotX(Math.PI / 2)), 18, [1, 0.85, 0.3]); mesh.lolly = R.upload(lolly);
+      var hill = new Mesh(); hill.sphere(1, function (p) { return p[1] > 0.6 ? [0.95, 0.97, 1] : [0.45, 0.55, 0.85]; }, null, 16, 10); mesh.hill = R.upload(hill);
+      var bal = new Mesh(); bal.sphere(4, [1, 0.5, 0.2], null, 14, 10); bal.box(1.6, 1.2, 1.6, [0.6, 0.4, 0.25], M4.trs(0, -6, 0)); mesh.balloon = R.upload(bal);
+      mesh.star = R.upload(new Mesh().star(1.0, 0.35, [1, 0.8, 0.1]));
+      var g = new Mesh(); g.box(800, 0.2, 800, [0.42, 0.8, 0.38]); mesh.ground = R.upload(g);
+      R.loadPack('/kg-art/race').then(function (m) { clay = m; }).catch(function () {});
+    }
+    /* the road for this round's width, riding the hills: ribbon, curbs, grass shoulders and an
+       earth bank down to the meadow, striped ramps, puddles, start line, boost arrows */
+    var road = new Mesh(), hw = sim.halfW, H = sim.height, NS = Math.ceil(sim.LEN), up = [0, 1, 0];
+    function edge(p, o, y) { return [p.x + p.tz * -o, y, p.z + p.tx * o]; }
+    function quad(a, b, s0, s1, o0, o1, y0, y1, col, n) { n = n || up; road.tri(edge(a, o0, y0), edge(b, o0, y1), edge(b, o1, y1), col, n, n, n); road.tri(edge(a, o0, y0), edge(b, o1, y1), edge(a, o1, y0), col, n, n, n); }
+    for (var i = 0; i < NS; i++) {
+      var s0 = i / NS * sim.LEN, s1 = (i + 1) / NS * sim.LEN, a = sim.at(s0), b = sim.at(s1), ha = H(s0), hb = H(s1);
+      var ramp = sim.onRamp(s0), col = ramp ? ((i % 2) ? [1, 0.55, 0.1] : [1, 0.85, 0.2]) : [0.86, 0.74, 0.55];
+      quad(a, b, s0, s1, -hw, hw, ha + 0.02, hb + 0.02, col);
+      var cc = (i % 6 < 3) ? [0.94, 0.27, 0.18] : [1, 1, 1];
+      quad(a, b, s0, s1, -hw - 1.2, -hw, ha + 0.1, hb + 0.1, cc); quad(a, b, s0, s1, hw, hw + 1.2, ha + 0.1, hb + 0.1, cc);
+      if (ha > 0.05 || hb > 0.05) {
+        quad(a, b, s0, s1, -hw - 4.5, -hw - 1.2, ha + 0.03, hb + 0.03, [0.42, 0.8, 0.38]); quad(a, b, s0, s1, hw + 1.2, hw + 4.5, ha + 0.03, hb + 0.03, [0.42, 0.8, 0.38]);
+        [-1, 1].forEach(function (sd) { var o = sd * (hw + 4.5), n = [-a.tz * -sd, 0, a.tx * sd];
+          road.tri(edge(a, o, ha), edge(b, o, hb), edge(b, o + sd * 2.5, -0.1), [0.66, 0.45, 0.28], n, n, n); road.tri(edge(a, o, ha), edge(b, o + sd * 2.5, -0.1), edge(a, o + sd * 2.5, -0.1), [0.6, 0.4, 0.25], n, n, n); });
+      }
+    }
+    for (var k = 0; k < 8; k++) { var ps = k * 0.21 * sim.LEN + 20, c = sim.at(ps), o = (k % 2 ? 0.5 : -0.5) * hw, py = H(ps) + 0.05;
+      if (sim.onRamp(ps)) continue;
+      for (var q2 = 0; q2 < 12; q2++) { var a1 = q2 / 12 * 6.283, a2 = (q2 + 1) / 12 * 6.283, cx = c.x + c.tz * -o, cz = c.z + c.tx * o;
+        road.tri([cx, py, cz], [cx + Math.cos(a2) * 2.2, py, cz + Math.sin(a2) * 1.4], [cx + Math.cos(a1) * 2.2, py, cz + Math.sin(a1) * 1.4], [0.45, 0.7, 1], up, up, up); } }
+    for (var r2 = 0; r2 < 2; r2++) for (var cI = 0; cI < 8; cI++) { var p0 = sim.at(r2 * 1.2), p1 = sim.at(r2 * 1.2 + 1.2), w0 = -hw + cI * hw / 4, w1 = w0 + hw / 4, cl = (cI + r2) % 2 ? [1, 1, 1] : [0.1, 0.1, 0.15];
+      road.tri([p0.x + p0.tz * -w0, 0.06, p0.z + p0.tx * w0], [p1.x + p1.tz * -w0, 0.06, p1.z + p1.tx * w0], [p1.x + p1.tz * -w1, 0.06, p1.z + p1.tx * w1], cl, up, up, up);
+      road.tri([p0.x + p0.tz * -w0, 0.06, p0.z + p0.tx * w0], [p1.x + p1.tz * -w1, 0.06, p1.z + p1.tx * w1], [p0.x + p0.tz * -w1, 0.06, p0.z + p0.tx * w1], cl, up, up, up); }
+    sim.boosts.forEach(function (bs) { for (var j = 0; j < 3; j++) { var ss = bs - 3 + j * 1.6, p = sim.at(ss), y = H(ss) + 0.08, L = [p.x + p.tz * 2.6, y, p.z - p.tx * 2.6], Rr = [p.x - p.tz * 2.6, y, p.z + p.tx * 2.6], T = [p.x + p.tx * 1.6, y, p.z + p.tz * 1.6];
+      road.tri(L, T, Rr, [1, 0.55, 0.1], up, up, up); } });
+    /* the loop: a rainbow ribbon on a circle standing on the road, leaning a little sideways so the
+       way in and the way out don't meet */
+    var lp = sim.at(sim.LOOP), LR = sim.LOOPR, lw = 4.5, lh = H(sim.LOOP), loopM = new Mesh(), bands = [[0.94, 0.27, 0.18], [1, 0.55, 0.1], [1, 0.8, 0.15], [0.2, 0.72, 0.4], [0.2, 0.5, 1], [0.55, 0.36, 0.96]];
+    function lpt(th, o) { var sh = loopShift(th) + o; return [lp.x + lp.tx * LR * Math.sin(th) + lp.tz * -sh, lh + LR * (1 - Math.cos(th)) + 0.04, lp.z + lp.tz * LR * Math.sin(th) + lp.tx * sh]; }
+    var NL = 72; for (var li = 0; li < NL; li++) { var t0 = 0.1 + li / NL * (2 * Math.PI - 0.2), t1 = 0.1 + (li + 1) / NL * (2 * Math.PI - 0.2);
+      var n0 = [-Math.sin(t0) * lp.tx, Math.cos(t0), -Math.sin(t0) * lp.tz], n1 = [-Math.sin(t1) * lp.tx, Math.cos(t1), -Math.sin(t1) * lp.tz];
+      for (var bI = 0; bI < 6; bI++) { var o0 = -lw + bI * lw / 3, o1 = o0 + lw / 3, bc = bands[bI];
+        loopM.tri(lpt(t0, o0), lpt(t1, o0), lpt(t1, o1), bc, n0, n1, n1); loopM.tri(lpt(t0, o0), lpt(t1, o1), lpt(t0, o1), bc, n0, n1, n0); }
+      [-lw - 0.5, lw].forEach(function (o) { var w = [0.95, 0.95, 1]; loopM.tri(lpt(t0, o), lpt(t1, o), lpt(t1, o + 0.5), w, n0, n1, n1); loopM.tri(lpt(t0, o), lpt(t1, o + 0.5), lpt(t0, o + 0.5), w, n0, n1, n0); }); }
+    mesh.loop = R.upload(loopM);    mesh.road = R.upload(road);
+    deco = []; var rng = KG.rng(3);
+    for (var dI = 0; dI < 70; dI++) { var p2 = sim.at(rng() * sim.LEN), side = rng() < 0.5 ? -1 : 1, off = side * (hw + rng.range(6, 30)); deco.push({ x: p2.x + p2.tz * -off, z: p2.z + p2.tx * off, k: rng() < 0.3 ? 'lolly' : 'tree', s: rng.range(0.8, 1.3), yaw: rng() * 6 }); }
+    built = sim;
+  }
+  function draw(gl, sim, view) {
+    if (built !== sim) build(gl, sim);
+    var m = sim.me, t = view.t, fx = Math.sin(m.yaw), fz = Math.cos(m.yaw);
+    var want = [m.x - fx * 8, m.y + 3.6, m.z - fz * 8], at = [m.x + fx * 6, m.y + 1, m.z + fz * 6];
+    if (m.loop >= 0) { /* watch the loop from behind and to the side */
+      var lp = sim.at(sim.LOOP), lh = sim.height(sim.LOOP);
+      want = [lp.x - lp.tx * 4 + lp.tz * 21, lh + 6, lp.z - lp.tz * 4 - lp.tx * 21]; at = [lp.x + lp.tx * 1, lh + sim.LOOPR * 0.9, lp.z + lp.tz * 1]; }
+    if (sim.idle) { var a = t * 0.15; want = [Math.cos(a) * 120 + 30, 40, Math.sin(a) * 120 + 60]; at = [30, 0, 60]; }
+    if (!cam || sim.t < -2.9 || sim.idle) cam = { e: want.slice(), a: at.slice() };
+    for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.1; cam.a[i] += (at[i] - cam.a[i]) * 0.2; }
+    var fov = 1.05 + (m.boost > 0 ? 0.15 : 0);
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: fov, sky: [0.5, 0.78, 1], fog: [0.78, 0.9, 1], fogR: [60, 260], far: 600, light: [0.4, 0.9, 0.3] });
+    R.draw(mesh.ground, M4.trs(30, -0.1, 60), {});
+    [[-200, 300, 90], [150, 330, 70], [380, 120, 80], [-320, -80, 100], [60, -260, 85], [300, -200, 60]].forEach(function (h) { R.draw(mesh.hill, M4.trs(h[0], -10, h[1], 0, h[2], h[2] * 0.7, h[2]), {}); });
+    R.draw(mesh.road, M4.id(), { noCull: true });
+    R.draw(mesh.loop, M4.id(), { noCull: true, outline: 0 });
+    deco.forEach(function (o) { var cm = clay[o.k]; R.draw(cm || (o.k === 'tree' ? mesh.tree : mesh.lolly), M4.trs(o.x, 0, o.z, o.yaw, o.s * (cm ? 1.3 : 1)), { outline: cm ? 0.05 : 0.06 }); });
+    [[40, 50, 60], [-60, 45, 150], [120, 55, -40]].forEach(function (b, j) { R.draw(mesh.balloon, M4.trs(b[0] + Math.sin(t * 0.2 + j) * 10, b[1], b[2]), { outline: 0.1, tint: [[1, 1, 1], [0.6, 1.2, 1.5], [1.4, 0.7, 1.4]][j] }); });
+    sim.stars.forEach(function (st) { if (!st.on) return; var p = sim.at(st.s); R.draw(clay.star ? clay.star : mesh.star, M4.trs(p.x + p.tz * -st.lat, sim.height(st.s) + 1.6 + Math.sin(t * 3 + st.s) * 0.2, p.z + p.tx * st.lat, t * 3, clay.star ? 2 : 1), { outline: 0.05 }); });
+    sim.karts.forEach(function (k, j) {
+      var mm;
+      if (k.loop >= 0) { /* on the loop: the kart's floor faces the circle's centre */
+        var lp2 = sim.at(sim.LOOP), th = k.loop / sim.LOOPR, base = k.lb, sx = -lp2.tz, sz = lp2.tx;
+        var lat = (k.x - lp2.x) * sx + (k.z - lp2.z) * sz, lc = KG.clamp(lat, -3.3, 3.3) - lat, sh = loopShift(th);
+        var px = base.x + sx * (lc + sh) + lp2.tx * sim.LOOPR * Math.sin(th), pz = base.z + sz * (lc + sh) + lp2.tz * sim.LOOPR * Math.sin(th), py = base.y + sim.LOOPR * (1 - Math.cos(th)) + 0.05;
+        mm = M4.mul(M4.trs(px, py, pz, k.yaw), M4.rotX(-th));
+      } else {
+        var hg = sim.height(k.s); R.blob(k.x, hg + 0.05, k.z, 1.7 * Math.max(0.4, 1 - (k.y - hg) * 0.12), 0.3);
+        var bob = k.air ? 0 : Math.sin(t * 20 + j) * 0.03 * Math.min(1, k.v / 5), pitch = KG.clamp(Math.atan2(k.vy, Math.max(4, k.v)), -0.5, 0.5) * (k.air ? 0.6 : 1);
+        mm = M4.mul(M4.mul(M4.trs(k.x, k.y + bob, k.z, k.yaw), M4.rotX(-pitch)), M4.rotZ(-k.steer * 0.06));
+      }
+      R.draw(clay['kart' + [3, 1, 2, 0][j]] || mesh.kart[j], mm, /* Paul drives the lion */ { outline: 0.04, tint: k.boost > 0 ? [1.25, 1.2, 1.1] : [1, 1, 1] });
+    });
+  }
+  function loopShift(th) { return 1.8 * Math.sin(th / 2); }
+  function ord(n) { return n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'); }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#8CCBFF"/><rect y="80" width="260" height="70" fill="#6BCB5F"/>' +
+    '<path d="M40 150 110 80h40l70 70z" fill="#DBBD8C"/><path d="M110 80h40" stroke="#fff" stroke-width="4"/><ellipse cx="118" cy="118" rx="14" ry="6" fill="#73B3FF"/>' +
+    '<g transform="translate(150 112)"><rect x="-26" y="-12" width="52" height="22" rx="8" fill="#F0442E"/><circle cx="-18" cy="12" r="8" fill="#1E1E28"/><circle cx="18" cy="12" r="8" fill="#1E1E28"/><circle cx="0" cy="-22" r="13" fill="#FF9E40"/><circle cx="-9" cy="-33" r="5" fill="#FF9E40"/><circle cx="9" cy="-33" r="5" fill="#FF9E40"/></g>' +
+    '<g transform="translate(96 96) scale(.6)"><rect x="-26" y="-12" width="52" height="22" rx="8" fill="#8B5CF6"/><circle cx="-18" cy="12" r="8" fill="#1E1E28"/><circle cx="18" cy="12" r="8" fill="#1E1E28"/><circle cx="0" cy="-22" r="13" fill="#eee"/></g>' +
+    '<path d="M200 30l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#FFC21A"/></svg>';
+  KG.boot({
+    id: 'race', title: 'Puddle Racers', bg: '#8CCBFF', controls: 'steer', webgl: true, art: art,
+    how: 'Steer left and right. Drive over the orange arrows to zoom! Come first after two laps.',
+    make: G.make, draw: draw,
+    hud: function (sim) { var lap = Math.min(sim.laps, Math.max(1, Math.floor(sim.me.prog / sim.LEN) + 1));
+      return [{ icon: 'trophy', text: ord(sim.place()) }, { icon: 'flag', text: lap + '/' + sim.laps }].concat(sim.t < 0 && !sim.idle ? [{ icon: 'clock', text: Math.ceil(-sim.t) }] : []); },
+    endNote: function (sim, won) { return won ? '' : 'You came ' + ord(sim.me.place) + '.'; },
+    onEvent: function (ev) { KG.play(ev); }
+  });
+})();
+</script>
+</body>
+</html>

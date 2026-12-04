@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Splash Shot | FluidTA</title>
+<meta name="description" content="Kiddo's Games: tap to throw water balloons at the balloon critters floating over the lake.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Splash Shot, the rules. The field is 1000 x 600; the frog throws from (500, 590).
+   d = 0: big, slow critters, quick throws, lots of spare balloons. d = 1: small ones that zigzag,
+   slower throws you have to lead, and few spares. Pop twelve to win. */
+(function () {
+  var KG = window.KG, FW = 1000, FH = 600, NEED = 12;
+  function make(d, seed) {
+    var rng = KG.rng(seed);
+    var sim = {
+      d: d, FW: FW, FH: FH, t: 0, events: [], done: false, won: false, need: NEED, hits: 0,
+      ammo: NEED + Math.round(KG.lerp(12, 3, d)), targets: [], shots: [], splashes: [], reload: 0, spawnT: 0.3, rng: rng,
+      r: KG.lerp(64, 32, d), speed: KG.lerp(45, 170, d), zig: KG.lerp(0, 55, d), flight: KG.lerp(0.22, 0.48, d), maxOn: 2, timeLeft: 60,
+      spawn: function () {
+        var dir = rng() < 0.5 ? 1 : -1, y = rng.range(110, 390);
+        this.targets.push({ x: dir > 0 ? -this.r : FW + this.r, y: y, y0: y, vx: dir * this.speed * rng.range(0.8, 1.2), ph: rng() * 6.28, kind: rng.int(4), born: this.t, pop: 0 });
+      },
+      pos: function (g, t) { return { x: g.x, y: g.y0 + Math.sin((t - g.born) * 2.2 + g.ph) * (12 + this.zig) }; },
+      step: function (dt, inp) {
+        if (this.done) return;
+        this.t += dt; this.timeLeft -= dt; this.reload -= dt;
+        var me = this;
+        if (inp && inp.tap && this.reload <= 0 && this.ammo > 0) {
+          var tx = KG.clamp(inp.tap.x, 0, FW), ty = KG.clamp(inp.tap.y, 0, FH - 60);
+          this.shots.push({ x0: 500, y0: 560, x1: tx, y1: ty, t0: this.t, T: this.flight * (0.7 + 0.3 * Math.hypot(tx - 500, ty - 560) / 600) });
+          this.ammo--; this.reload = 0.45; this.events.push('whoosh');
+        }
+        this.spawnT -= dt;
+        if (this.spawnT <= 0 && this.targets.filter(function (g) { return !g.pop; }).length < this.maxOn) { this.spawn(); this.spawnT = rng.range(0.9, 1.8); }
+        this.targets.forEach(function (g) { if (g.pop) { g.pop += dt; return; } g.x += g.vx * dt; var p = me.pos(g, me.t); g.y = p.y; });
+        this.targets = this.targets.filter(function (g) { return g.pop ? g.pop < 0.6 : g.x > -me.r * 2 && g.x < FW + me.r * 2; });
+        this.shots = this.shots.filter(function (s) {
+          if (me.t - s.t0 < s.T) return true;
+          var hit = null, bd = 1e9;
+          me.targets.forEach(function (g) { if (g.pop) return; var dd = Math.hypot(g.x - s.x1, g.y - s.y1); if (dd < me.r + 24 && dd < bd) { bd = dd; hit = g; } });
+          if (hit) { hit.pop = 0.001; me.hits++; me.events.push({ s: 'pop', kind: hit.kind }); me.events.push({ s: 'coin', k: me.hits }); if (me.hits >= NEED) { me.done = true; me.won = true; } }
+          else me.events.push('splash');
+          me.splashes.push({ x: s.x1, y: s.y1, t: me.t, hit: !!hit });
+          return false;
+        });
+        this.splashes = this.splashes.filter(function (p) { return me.t - p.t < 0.8; });
+        if (!this.done && ((this.ammo <= 0 && !this.shots.length) || this.timeLeft <= 0)) { this.done = true; this.won = false; }
+      }
+    };
+    return sim;
+  }
+  /* the evaluator's child: picks the critter nearest the frog, sees it a beat late, leads it only
+     a little, and his tap lands with a wobble. He throws again as soon as he has decided. */
+  function kid(sim, k, rng) {
+    var live = sim.targets.filter(function (g) { return !g.pop && g.x > 30 && g.x < sim.FW - 30; });
+    if (!live.length || sim.reload > 0) return {};
+    live.sort(function (a, b) { return Math.hypot(a.x - 500, a.y - 560) - Math.hypot(b.x - 500, b.y - 560); });
+    var g = live[0], lag = 0.15, lead = k.lead * sim.flight;
+    var x = g.x + g.vx * (lead - lag), y = g.y;
+    return { tap: { x: x + k.aim * 900 * rng.gauss(), y: y + k.aim * 900 * rng.gauss() } };
+  }
+  KG.games.splash = { make: make, kid: kid, maxT: 70 };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script>
+/* Splash Shot, the pictures */
+(function () {
+  var G = KG.games.splash, TAU = Math.PI * 2;
+  var KIND = [['#FF4F9A', '#C2185B'], ['#2F7BFF', '#1449B8'], ['#FFC21A', '#D48A00'], ['#22B45E', '#137A3C']];
+  var L = { s: 1, ox: 0, oy: 0 }, parts = [], FRONT = KG.atlas('front');
+  /* each critter wears its first letter; a splash says it */
+  var WORD = ['cat', 'bunny', 'bear', 'frog'];
+  function tag(c, x, y, kind, size) {
+    var ch = WORD[kind][0].toUpperCase(); c.font = '600 ' + size + 'px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#FFF8EC'; c.beginPath(); c.arc(x, y, size * 0.62, 0, TAU); c.fill(); c.strokeStyle = KIND[kind][1]; c.lineWidth = size * 0.1; c.stroke();
+    c.fillStyle = '#0E1B2B'; c.fillText(ch, x, y + size * 0.04); c.textBaseline = 'alphabetic';
+  }
+  function layout(view) { var top = 60, s = Math.min(view.w / 1000, (view.h - top) / 600); L = { s: s, ox: (view.w - 1000 * s) / 2, oy: top + (view.h - top - 600 * s) / 2 }; return L; }
+  function critter(c, x, y, r, kind, t, pop) {
+    var col = KIND[kind];
+    c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y + r); c.quadraticCurveTo(x + Math.sin(t * 3) * 10, y + r * 1.6, x, y + r * 2.2); c.stroke();
+    var g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.25, col[0]); g.addColorStop(1, col[1]);
+    c.fillStyle = g;
+    c.beginPath(); c.ellipse(x, y, r * 0.95, r, 0, 0, TAU); c.fill();
+    /* ears, by kind: cat, bunny, bear, frog */
+    c.fillStyle = col[0];
+    if (kind === 0) { c.beginPath(); c.moveTo(x - r * 0.7, y - r * 0.5); c.lineTo(x - r * 0.55, y - r * 1.2); c.lineTo(x - r * 0.15, y - r * 0.85); c.moveTo(x + r * 0.7, y - r * 0.5); c.lineTo(x + r * 0.55, y - r * 1.2); c.lineTo(x + r * 0.15, y - r * 0.85); c.fill(); }
+    if (kind === 1) { c.beginPath(); c.ellipse(x - r * 0.35, y - r * 1.15, r * 0.18, r * 0.5, -0.2, 0, TAU); c.ellipse(x + r * 0.35, y - r * 1.15, r * 0.18, r * 0.5, 0.2, 0, TAU); c.fill(); }
+    if (kind === 2) { c.beginPath(); c.arc(x - r * 0.7, y - r * 0.7, r * 0.28, 0, TAU); c.arc(x + r * 0.7, y - r * 0.7, r * 0.28, 0, TAU); c.fill(); }
+    if (kind === 3) { c.beginPath(); c.arc(x - r * 0.4, y - r * 0.85, r * 0.26, 0, TAU); c.arc(x + r * 0.4, y - r * 0.85, r * 0.26, 0, TAU); c.fill(); }
+    var ey = kind === 3 ? y - r * 0.85 : y - r * 0.15, ex = kind === 3 ? r * 0.4 : r * 0.3;
+    [-1, 1].forEach(function (s) { c.fillStyle = '#fff'; c.beginPath(); c.arc(x + s * ex, ey, r * 0.17, 0, TAU); c.fill(); c.fillStyle = '#0E1B2B'; c.beginPath(); c.arc(x + s * ex + r * 0.03, ey + r * 0.03, r * 0.09, 0, TAU); c.fill(); });
+    c.strokeStyle = '#0E1B2B'; c.lineWidth = Math.max(2, r * 0.06); c.beginPath(); c.arc(x, y + r * 0.2, r * 0.25, 0.2, Math.PI - 0.2); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(x - r * 0.45, y - r * 0.45, r * 0.16, r * 0.1, -0.7, 0, TAU); c.fill();
+  }
+  function draw(c, sim, view) {
+    var t = view.t, dpr = view.dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0); layout(view);
+    var sky = c.createLinearGradient(0, 0, 0, view.h); sky.addColorStop(0, '#3A2C8C'); sky.addColorStop(0.45, '#E2558F'); sky.addColorStop(0.75, '#FFB067'); sky.addColorStop(1, '#FFD9A0');
+    c.fillStyle = sky; c.fillRect(0, 0, view.w, view.h);
+    c.save(); c.translate(L.ox, L.oy); c.scale(L.s, L.s);
+    var sun = c.createRadialGradient(760, 300, 10, 760, 300, 180); sun.addColorStop(0, 'rgba(255,250,210,1)'); sun.addColorStop(0.3, 'rgba(255,220,130,.8)'); sun.addColorStop(1, 'rgba(255,180,100,0)');
+    c.fillStyle = sun; c.beginPath(); c.arc(760, 300, 180, 0, TAU); c.fill();
+    c.fillStyle = '#FFF4C8'; c.beginPath(); c.arc(760, 300, 58, 0, TAU); c.fill();
+    [['#7A3F92', 300, 0.004, 80], ['#5A2E7A', 340, 0.007, 60]].forEach(function (h, i) { c.fillStyle = h[0]; c.beginPath(); c.moveTo(-200, 600);
+      for (var x = -200; x <= 1200; x += 20) c.lineTo(x, h[1] - Math.sin(x * h[2] + i * 2) * h[3] - Math.sin(x * h[2] * 2.7) * 20); c.lineTo(1200, 600); c.fill(); });
+    var wat = c.createLinearGradient(0, 360, 0, 600); wat.addColorStop(0, '#5D7BD6'); wat.addColorStop(1, '#2A3F8F');
+    c.fillStyle = wat; c.fillRect(-300, 360, 1600, 300);
+    c.strokeStyle = 'rgba(255,230,180,.45)'; c.lineWidth = 3;
+    for (var r = 0; r < 9; r++) { var yy = 380 + r * 26; c.beginPath(); for (var x2 = -300; x2 <= 1300; x2 += 30) { var yv = yy + Math.sin(x2 * 0.03 + t * 1.5 + r) * 3; if (x2 === -300) c.moveTo(x2, yv); else c.lineTo(x2, yv); } c.globalAlpha = 0.6 - r * 0.05; c.stroke(); }
+    c.globalAlpha = 1;
+    c.fillStyle = 'rgba(255,240,200,.5)'; for (var k = 0; k < 7; k++) c.fillRect(700 + Math.sin(t + k) * 20 - 40 + k * 4, 370 + k * 22, 80 - k * 8, 4);
+    sim.targets.forEach(function (g) {
+      if (g.pop) { var a = 1 - g.pop / 0.6; c.globalAlpha = a; for (var i = 0; i < 10; i++) { var an = i / 10 * TAU, rr = sim.r * (0.6 + g.pop * 4); c.fillStyle = KIND[g.kind][0]; c.beginPath(); c.arc(g.x + Math.cos(an) * rr, g.y + Math.sin(an) * rr, 8 * a + 2, 0, TAU); c.fill(); }
+        c.fillStyle = '#FFC21A'; c.font = '600 44px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.fillText(WORD[g.kind][0].toUpperCase() + ' is for ' + WORD[g.kind] + '!', g.x, g.y - g.pop * 90); c.globalAlpha = 1; return; }
+      c.fillStyle = 'rgba(14,27,43,.18)'; c.beginPath(); c.ellipse(g.x, 380 + (g.y - 100) * 0.25, sim.r * 0.8, sim.r * 0.18, 0, 0, TAU); c.fill();
+      if (FRONT.ready) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 2; c.beginPath(); c.moveTo(g.x, g.y + sim.r); c.quadraticCurveTo(g.x + Math.sin(t * 3) * 10, g.y + sim.r * 1.6, g.x, g.y + sim.r * 2.2); c.stroke();
+        KG.sprite(c, FRONT, 'critter' + g.kind, g.x, g.y + sim.r * 1.15, sim.r * 2.05, { rot: Math.sin(t * 2 + g.ph) * 0.08 }); }
+      else critter(c, g.x, g.y, sim.r, g.kind, t, 0);
+      tag(c, g.x, g.y + sim.r * 1.55, g.kind, Math.max(26, sim.r * 0.62));
+    });
+    sim.splashes.forEach(function (p) { var a = (sim.t - p.t) / 0.8; c.strokeStyle = 'rgba(190,230,255,' + (1 - a) + ')'; c.lineWidth = 5; c.beginPath(); c.arc(p.x, p.y, 10 + a * 50, 0, TAU); c.stroke();
+      for (var i = 0; i < 8; i++) { var an = i / 8 * TAU; c.fillStyle = 'rgba(160,215,255,' + (1 - a) + ')'; c.beginPath(); c.arc(p.x + Math.cos(an) * a * 60, p.y + Math.sin(an) * a * 60 + a * a * 40, 6, 0, TAU); c.fill(); } });
+    sim.shots.forEach(function (s) { var u = (sim.t - s.t0) / s.T, x = KG.lerp(s.x0, s.x1, u), y = KG.lerp(s.y0, s.y1, u) - Math.sin(u * Math.PI) * 120, sz = 22 - u * 8;
+      c.fillStyle = 'rgba(14,27,43,.2)'; c.beginPath(); c.ellipse(KG.lerp(s.x0, s.x1, u), KG.lerp(s.y0, s.y1, u) + 10, sz, sz * 0.3, 0, 0, TAU); c.fill();
+      if (FRONT.ready) { KG.sprite(c, FRONT, 'waterballoon', x, y + sz * 1.2, sz / 0.3, { rot: u * 6 }); return; }
+      var g = c.createRadialGradient(x - 5, y - 6, 2, x, y, sz); g.addColorStop(0, '#E6FAFF'); g.addColorStop(0.4, '#5CC8FF'); g.addColorStop(1, '#1E7FE0'); c.fillStyle = g; c.beginPath(); c.arc(x, y, sz, 0, TAU); c.fill(); });
+    /* the frog and its pile of balloons */
+    var fx = 500, fy = 570, sq = sim.reload > 0 ? 1 + sim.reload * 0.4 : 1;
+    if (FRONT.ready) { KG.sprite(c, FRONT, 'frog', fx, fy + 30, 100, { sx: sq, sy: 1 / sq });
+      for (var b2 = 0; b2 < Math.min(sim.ammo, 14); b2++) KG.sprite(c, FRONT, 'waterballoon', 600 + (b2 % 7) * 26, 597 - Math.floor(b2 / 7) * 22, 38);
+      c.restore(); return; }
+    c.fillStyle = '#2FA35B'; c.beginPath(); c.ellipse(fx, fy, 60 * sq, 44 / sq, 0, 0, TAU); c.fill();
+    c.fillStyle = '#9BE36B'; c.beginPath(); c.ellipse(fx, fy + 10, 40, 26, 0, 0, TAU); c.fill();
+    [-1, 1].forEach(function (s) { c.fillStyle = '#2FA35B'; c.beginPath(); c.arc(fx + s * 30, fy - 40 / sq, 20, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(fx + s * 30, fy - 42 / sq, 13, 0, TAU); c.fill(); c.fillStyle = '#0E1B2B'; c.beginPath(); c.arc(fx + s * 30, fy - 40 / sq, 7, 0, TAU); c.fill(); });
+    c.strokeStyle = '#0E1B2B'; c.lineWidth = 4; c.beginPath(); c.arc(fx, fy - 12, 22, 0.3, Math.PI - 0.3); c.stroke();
+    for (var b = 0; b < Math.min(sim.ammo, 14); b++) { var bx = 600 + (b % 7) * 26, by = 585 - Math.floor(b / 7) * 22; c.fillStyle = b % 2 ? '#5CC8FF' : '#2F9BFF'; c.beginPath(); c.arc(bx, by, 11, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(bx - 3, by - 4, 3, 0, TAU); c.fill(); }
+    c.restore();
+  }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><defs><linearGradient id="ss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A2C8C"/><stop offset=".6" stop-color="#E2558F"/><stop offset="1" stop-color="#FFB067"/></linearGradient></defs><rect width="260" height="150" rx="26" fill="url(#ss)"/>' +
+    '<rect y="100" width="260" height="50" fill="#3F5BB5"/><circle cx="190" cy="52" r="26" fill="#FF4F9A"/><circle cx="178" cy="46" r="5" fill="#fff"/><circle cx="198" cy="46" r="5" fill="#fff"/><path d="M178 26l4-14 8 10M202 26l-4-14-8 10" fill="#FF4F9A"/>' +
+    '<circle cx="120" cy="70" r="10" fill="#5CC8FF"/><path d="M70 130q30-80 50-60" stroke="#fff" stroke-width="3" stroke-dasharray="6 6" fill="none"/>' +
+    '<ellipse cx="62" cy="134" rx="30" ry="20" fill="#2FA35B"/><circle cx="50" cy="116" r="9" fill="#fff"/><circle cx="74" cy="116" r="9" fill="#fff"/><circle cx="50" cy="117" r="4.5" fill="#0E1B2B"/><circle cx="74" cy="117" r="4.5" fill="#0E1B2B"/></svg>';
+  KG.boot({
+    id: 'splash', title: 'Splash Shot', bg: '#3A2C8C', controls: 'tap', art: art,
+    how: 'Tap a balloon critter to splash it! Splash twelve before your water balloons run out.',
+    make: G.make, draw: draw,
+    toSim: function (px, py) { return { x: (px - L.ox) / L.s, y: (py - L.oy) / L.s }; },
+    hud: function (sim) { return [{ svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="11" r="8" fill="#FF4F9A"/><circle cx="9" cy="10" r="1.6" fill="#fff"/><circle cx="15" cy="10" r="1.6" fill="#fff"/><path d="M12 19v4" stroke="#fff" stroke-width="1.5"/></svg>', text: (sim.need - sim.hits) }, { svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#2F9BFF"/><circle cx="9" cy="9" r="2.4" fill="#fff" opacity=".7"/></svg>', text: sim.ammo }, { icon: 'clock', text: Math.max(0, Math.ceil(sim.timeLeft)) }]; },
+    onEvent: function (ev) { KG.play(ev.s || ev, ev.k); }
+  });
+})();
+</script>
+</body>
+</html>

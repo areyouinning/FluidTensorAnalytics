@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sky Hop | FluidTA</title>
+<meta name="description" content="Kiddo's Games: hop Pom across floating islands in the sky to reach the rainbow.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Sky Hop, the rules. World units are metres; the course runs along +z, the camera sits behind.
+   d = 0: ten wide islands with small steps between. d = 1: sixteen small ones, wider gaps,
+   islands that drift side to side, and grumpy puffs that bump you. */
+(function () {
+  var KG = window.KG, G = 24, JUMP = 9.2, RUN = 5, PR = 0.35;
+  function reach(dh) { var disc = JUMP * JUMP - 2 * G * dh; if (disc < 0) return 0; return RUN * (JUMP + Math.sqrt(disc)) / G; }
+  function make(d, seed) {
+    var rng = KG.rng(seed), plats = [], n = 10 + Math.round(6 * d);
+    plats.push({ x: 0, y: 0, z: 0, r: 2.8, amp: 0, ph: 0, star: false, puff: null });
+    for (var i = 1; i < n; i++) {
+      var p = plats[i - 1], r = KG.lerp(2.5, 1.25, d) * rng.range(0.9, 1.1);
+      var dh = i === n - 1 ? 0 : rng.range(-0.8, KG.lerp(0.2, 1.1, d));
+      var gap = KG.lerp(0.5, 2.5, d) * rng.range(0.85, 1.15);
+      gap = Math.min(gap, 0.72 * reach(Math.max(0, dh)) - 0.3);
+      var a = rng.range(-1, 1) * KG.lerp(0.15, 0.6, d), L = p.r + gap + r;
+      var moving = i > 1 && i < n - 1 && rng() < KG.lerp(-0.1, 0.55, d);
+      var q = { x: p.x + Math.sin(a) * L, y: p.y + dh, z: p.z + Math.cos(a) * L, r: r, amp: moving ? KG.lerp(0.8, 2.0, d) : 0, ph: rng() * 6.28, star: rng() < 0.6, puff: null };
+      if (i > 1 && i < n - 1 && !moving && rng() < KG.lerp(-0.25, 0.5, d)) q.puff = { ph: rng() * 6.28, w: KG.lerp(0.9, 1.6, d) };
+      plats.push(q);
+    }
+    plats[n - 1].r = Math.max(plats[n - 1].r, 2.2); plats[n - 1].goal = true; plats[n - 1].star = false;
+    var sim = {
+      d: d, plats: plats, t: 0, lives: Math.round(5 - 2 * d), stars: 0, events: [], done: false, won: false,
+      p: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: 0, lastGround: 0, coyote: 0, buf: 0, yaw: 0, squash: 0, fallT: 0 },
+      prevJump: false, check: 0,
+      platX: function (q, t) { return q.x + (q.amp ? Math.sin(t * 1.3 + q.ph) * q.amp : 0); },
+      puffPos: function (q, t) { var s = Math.sin(t * q.puff.w + q.puff.ph) * q.r * 0.7; return { x: this.platX(q, t) + s, y: q.y + 0.55, z: q.z }; },
+      step: function (dt, inp) {
+        if (this.done) return;
+        var p = this.p, t0 = this.t; this.t += dt;
+        inp = inp || {};
+        var jump = !!inp.jump, pressed = jump && !this.prevJump; this.prevJump = jump;
+        if (pressed) p.buf = 0.14; else p.buf -= dt;
+        if (p.fallT > 0) { p.fallT -= dt; if (p.fallT <= 0) this.respawn(); return; }
+        /* run: screen left is world +x because the camera looks down +z */
+        var ix = -(inp.x || 0), iz = -(inp.y || 0), m = Math.hypot(ix, iz); if (m > 1) { ix /= m; iz /= m; }
+        var ctl = p.ground >= 0 ? 14 : 7;
+        p.vx += (ix * RUN - p.vx) * Math.min(1, ctl * dt); p.vz += (iz * RUN - p.vz) * Math.min(1, ctl * dt);
+        if (m > 0.2) p.yaw = Math.atan2(p.vx, p.vz);
+        if (p.ground >= 0) { var g = this.plats[p.ground]; p.x += this.platX(g, this.t) - this.platX(g, t0); p.coyote = 0.13; }
+        else p.coyote -= dt;
+        if (p.buf > 0 && p.coyote > 0) { p.vy = JUMP; p.ground = -1; p.coyote = 0; p.buf = 0; this.events.push('jump'); }
+        p.vy -= G * dt;
+        var oy = p.y; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        p.squash *= Math.pow(0.002, dt);
+        /* land on an island top, or walk off its edge */
+        if (p.ground >= 0) {
+          var q = this.plats[p.ground];
+          if (Math.hypot(p.x - this.platX(q, this.t), p.z - q.z) > q.r + PR * 0.6) p.ground = -1;
+          else { p.y = q.y; p.vy = 0; }
+        }
+        if (p.ground < 0 && p.vy <= 0) {
+          for (var i = 0; i < this.plats.length; i++) { var c = this.plats[i];
+            if (oy >= c.y - 0.05 && p.y <= c.y && Math.hypot(p.x - this.platX(c, this.t), p.z - c.z) <= c.r + PR * 0.6) {
+              p.y = c.y; p.vy = 0; p.ground = i; p.squash = 1; this.events.push('pop');
+              if (i > this.check) this.check = i;
+              if (c.goal) { this.done = true; this.won = true; return; }
+              break; } }
+        }
+        /* stars and puffs */
+        for (var j = 0; j < this.plats.length; j++) { var s = this.plats[j];
+          if (s.star && Math.hypot(p.x - this.platX(s, this.t), p.y + 0.5 - (s.y + 1.3), p.z - s.z) < 1.0) { s.star = false; this.stars++; this.events.push('star'); }
+          if (s.puff) { var f = this.puffPos(s, this.t), dx = p.x - f.x, dz = p.z - f.z, dd = Math.hypot(dx, p.y + 0.5 - f.y, dz);
+            if (dd < 0.95 && !(p.hitT > this.t)) { var k = 1 / (Math.hypot(dx, dz) || 1); p.vx = dx * k * 7; p.vz = dz * k * 7; p.vy = 5; p.ground = -1; p.hitT = this.t + 0.6; this.events.push('bump'); } } }
+        if (p.y < this.minY - 9) { this.lives--; this.events.push('lose1'); if (this.lives <= 0) { this.done = true; this.won = false; } else p.fallT = 0.6; }
+      },
+      respawn: function () { var q = this.plats[this.check], p = this.p; p.x = this.platX(q, this.t); p.y = q.y + 2; p.z = q.z; p.vx = p.vy = p.vz = 0; p.ground = -1; p.yaw = 0; }
+    };
+    sim.minY = Math.min.apply(null, plats.map(function (q) { return q.y; }));
+    sim.p.ground = 0;
+    return sim;
+  }
+
+  /* the evaluator's child: walks toward the middle of the next island, sees the edge coming and
+     presses jump roughly as he reaches it. He aims a little off, times a little off, and does not
+     allow for an island that is drifting. */
+  function controller(kid, rng) {
+    var next = 0, lapseEnd = -1, jumpAt = -1, aimErr = 0, hold = { x: 0, y: 0, jump: false };
+    return function (sim, t) {
+      var p = sim.p;
+      if (t >= jumpAt && t < jumpAt + 0.15) hold.jump = true; else hold.jump = false;
+      if (t < lapseEnd) return hold;
+      if (t >= next) {
+        next = t + Math.max(0.12, kid.react + kid.reactSd * rng.gauss());
+        if (rng() < kid.lapseRate * kid.react) { lapseEnd = t + rng.range(kid.lapse[0], kid.lapse[1]); if (rng() < 0.5) { hold.x = 0; hold.y = 0; } return hold; }
+        var cur = p.ground >= 0 ? p.ground : sim.check, tgt = sim.plats[Math.min(cur + 1, sim.plats.length - 1)];
+        if (p.ground < 0 && p.vy < 0) tgt = sim.plats[Math.min(sim.check + 1, sim.plats.length - 1)];
+        var tx = sim.platX(tgt, t), dx = tx - p.x, dz = tgt.z - p.z, L = Math.hypot(dx, dz) || 1;
+        aimErr = 0.7 * aimErr + kid.steerSd * 0.45 * rng.gauss();
+        var a = Math.atan2(dx, dz) + aimErr;
+        hold.x = -Math.sin(a); hold.y = -Math.cos(a);
+        if (p.ground >= 0 && p.ground !== sim.plats.length - 1) {
+          var cp = sim.plats[p.ground], cx = sim.platX(cp, t);
+          /* distance to the edge along the heading */
+          var ux = Math.sin(a), uz = Math.cos(a), rx = p.x - cx, rz = p.z - cz(cp);
+          var b = rx * ux + rz * uz, c = rx * rx + rz * rz - cp.r * cp.r, toEdge = -b + Math.sqrt(Math.max(0, b * b - c));
+          var te = toEdge / 5;
+          if (te < kid.react + 0.3 && jumpAt < t) jumpAt = t + Math.max(0, te - 0.1 + kid.timing * 1.5 * rng.gauss());
+        }
+      }
+      return hold;
+    };
+    function cz(q) { return q.z; }
+  }
+  KG.games.hop = { make: make, controller: controller, maxT: 200 };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script src="/kg-gl.js"></script>
+<script>
+/* Sky Hop, the pictures */
+(function () {
+  var G = KG.games.hop, M4 = KG.M4, R = null, mesh = {}, clay = {}, cam = null, clouds = [];
+  function build(gl) {
+    R = KG.GL(gl); var Mesh = R.Mesh;
+    /* an island: grass cap, a dirt cone hanging under it, a few flowers. Unit radius, scaled per island. */
+    var isl = new Mesh();
+    isl.cyl(1, 1, 0.25, [0.3, 0.8, 0.35], M4.trs(0, -0.25, 0), 28, [0.42, 0.88, 0.38]);
+    isl.cyl(0.08, 0.98, 1.6, function (p) { return p[1] > -0.8 ? [0.66, 0.43, 0.25] : [0.52, 0.33, 0.2]; }, M4.trs(0, -1.85, 0), 28);
+    for (var i = 0; i < 6; i++) { var a = i * 2.4, rr = 0.55 + 0.3 * ((i * 7) % 3) / 2;
+      isl.sphere(0.07, [[1, 0.76, 0.1], [1, 0.31, 0.6], [1, 1, 1]][i % 3], M4.trs(Math.cos(a) * rr, 0.06, Math.sin(a) * rr), 6, 4); }
+    mesh.island = R.upload(isl);
+    var pom = new Mesh();
+    pom.sphere(0.5, [1, 0.55, 0.2], M4.trs(0, 0.5, 0), 20, 14);
+    pom.sphere(0.32, [1, 0.92, 0.78], M4.trs(0, 0.42, 0.25, 0, 1, 1, 0.6), 14, 10);
+    pom.cyl(0.18, 0.0, 0.45, [1, 0.55, 0.2], M4.mul(M4.trs(-0.25, 0.85, 0), M4.rotZ(0.4)), 10);
+    pom.cyl(0.18, 0.0, 0.45, [1, 0.55, 0.2], M4.mul(M4.trs(0.25, 0.85, 0), M4.rotZ(-0.4)), 10);
+    [-0.15, 0.15].forEach(function (x) { pom.sphere(0.1, [0.06, 0.1, 0.17], M4.trs(x, 0.62, 0.44), 10, 8); pom.sphere(0.035, [1, 1, 1], M4.trs(x + 0.03, 0.66, 0.53), 6, 4); });
+    pom.sphere(0.05, [0.06, 0.1, 0.17], M4.trs(0, 0.5, 0.5), 6, 4);
+    [-0.2, 0.2].forEach(function (x) { pom.sphere(0.14, [0.9, 0.4, 0.15], M4.trs(x, 0.08, 0.05, 0, 1, 0.6, 1.3), 10, 6); });
+    pom.sphere(0.13, [1, 0.92, 0.78], M4.trs(0, 0.4, -0.5), 8, 6);
+    mesh.pom = R.upload(pom);
+    mesh.star = R.upload(new Mesh().star(0.45, 0.16, [1, 0.8, 0.1]));
+    var puff = new Mesh(); puff.sphere(0.55, [0.55, 0.5, 0.75], null, 16, 10);
+    for (var k = 0; k < 8; k++) { var b = k / 8 * 6.283; puff.cyl(0.12, 0, 0.35, [0.4, 0.35, 0.6], M4.mul(M4.trs(Math.cos(b) * 0.5, 0, Math.sin(b) * 0.5), M4.mul(M4.trs(0, 0, 0, -b), M4.rotZ(-1.57))), 6); }
+    [-0.17, 0.17].forEach(function (x) { puff.sphere(0.11, [1, 1, 1], M4.trs(x, 0.12, 0.47), 8, 6); puff.sphere(0.05, [0.06, 0.1, 0.17], M4.trs(x, 0.1, 0.56), 6, 4); });
+    puff.box(0.4, 0.05, 0.05, [0.06, 0.1, 0.17], M4.trs(0, 0.3, 0.5, 0.3));
+    mesh.puff = R.upload(puff);
+    /* the rainbow over the goal */
+    var bow = new Mesh(), cols = [[0.94, 0.27, 0.18], [1, 0.48, 0.1], [1, 0.76, 0.1], [0.13, 0.7, 0.37], [0.18, 0.48, 1], [0.55, 0.36, 0.96]];
+    cols.forEach(function (c, i) { var r0 = 2.6 - i * 0.22;
+      bow.surf(function (u, v) { var th = u * Math.PI, ph = v * Math.PI * 2, rr = r0 + Math.cos(ph) * 0.11;
+        return [[Math.cos(th) * rr, Math.sin(th) * rr, Math.sin(ph) * 0.11], [Math.cos(th) * Math.cos(ph), Math.sin(th) * Math.cos(ph), Math.sin(ph)]]; }, 28, 6, c); });
+    mesh.bow = R.upload(bow);
+    var cl = new Mesh(); [[0, 0, 0, 1], [0.9, -0.1, 0.2, 0.75], [-0.9, -0.15, 0, 0.7], [0.3, 0.4, 0, 0.7]].forEach(function (q) { cl.sphere(q[3], [1, 1, 1], M4.trs(q[0], q[1], q[2]), 12, 8); });
+    mesh.cloud = R.upload(cl);
+    var sea = new Mesh(); sea.box(400, 1, 400, [0.92, 0.95, 1]); mesh.sea = R.upload(sea);
+    /* the Blender clay versions replace the stand-ins above once they arrive */
+    R.loadPack('/kg-art/hop').then(function (m) { clay = m; }).catch(function () {});
+    var rng = KG.rng(7); for (var j = 0; j < 40; j++) clouds.push([rng.range(-60, 60), rng.range(-14, 10), rng.range(-30, 140), rng.range(1.5, 4)]);
+  }
+  /* each island wears its number in clay at the back edge, so counting comes along with hopping */
+  function number(n, x, q) {
+    if (!clay.glyph_0 || q.goal) return;
+    var s = String(n), w = 0.6, x0 = x - (s.length - 1) * w / 2;
+    for (var k = 0; k < s.length; k++) R.draw(clay['glyph_' + s[k]], M4.trs(x0 + k * w, q.y, q.z + q.r * 0.7, Math.PI, 0.95), { outline: 0.025, tint: [1.05, 0.82, 0.25] });
+  }
+  function draw(gl, sim, view, alpha) {
+    if (!R) build(gl);
+    var p = sim.p, t = sim.idle ? view.t : sim.t;
+    var want = [p.x * 0.7, p.y + 3.3, p.z - 7], at = [p.x * 0.85, p.y + 0.2, p.z + 4];
+    if (!cam || sim.t < 0.05) cam = { e: want.slice(), a: at.slice() };
+    for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.08; cam.a[i] += (at[i] - cam.a[i]) * 0.12; }
+    if (p.fallT > 0) cam.a[1] = Math.max(cam.a[1], p.y + 3);
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 1.0, sky: [0.55, 0.78, 1], fog: [0.8, 0.9, 1], fogR: [30, 120], light: [0.5, 0.9, -0.4] });
+    R.draw(mesh.sea, M4.trs(0, sim.minY - 14, p.z, 0), { unlit: true, tint: [1, 1, 1] });
+    clouds.forEach(function (c) { R.draw(mesh.cloud, M4.trs(c[0], c[1] + sim.minY, c[2] + Math.sin(t * 0.1 + c[0]) * 2, 0, c[3]), { unlit: false, tint: [1.05, 1.05, 1.1] }); });
+    sim.plats.forEach(function (q, i) {
+      var x = sim.platX(q, t);
+      R.draw(clay.island || mesh.island, M4.trs(x, q.y, q.z, i * 1.7, q.r, clay.island ? q.r : 1, q.r), { outline: 0.045 / q.r });
+      number(i + 1, x, q);
+      if (q.star) R.draw(clay.star || mesh.star, M4.mul(M4.trs(x, q.y + 1.3 + Math.sin(t * 3 + i) * 0.12, q.z, t * 2.5), M4.id()), { outline: 0.03, tint: [1.1, 1.1, 1.1] });
+      if (q.goal) { R.draw(mesh.bow, M4.trs(x, q.y, q.z + 0.4), { outline: 0.03, tint: [1.15, 1.15, 1.15] }); }
+      if (q.puff) { var f = sim.puffPos(q, t); R.blob(f.x, q.y, f.z, 0.5); R.draw(clay.puff || mesh.puff, M4.trs(f.x, f.y + Math.abs(Math.sin(t * 5)) * 0.2, f.z, Math.PI + Math.sin(t * 2) * 0.4), { outline: 0.04 }); }
+    });
+    /* Pom's shadow on whatever island is below */
+    var below = null; sim.plats.forEach(function (q) { if (Math.hypot(p.x - sim.platX(q, t), p.z - q.z) < q.r && q.y <= p.y + 0.01 && (!below || q.y > below.y)) below = q; });
+    if (below) R.blob(p.x, below.y, p.z, 0.45 * Math.max(0.4, 1 - (p.y - below.y) * 0.15), 0.3);
+    var sq = p.squash * Math.sin(t * 30) * 0.15, run = Math.hypot(p.vx, p.vz) > 0.5 && p.ground >= 0 ? Math.abs(Math.sin(t * 14)) * 0.12 : 0;
+    var air = p.ground < 0 ? Math.max(-0.15, Math.min(0.2, p.vy * 0.025)) : 0;
+    if (!(p.fallT > 0 && Math.floor(t * 10) % 2)) R.draw(clay.pom || mesh.pom, M4.trs(p.x, p.y + run, p.z, p.yaw, 1 - sq * 0.5 - air * 0.5, 1 + sq + air, 1 - sq * 0.5 - air * 0.5), { outline: 0.035 });
+  }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><defs><linearGradient id="hs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B9DFF"/><stop offset="1" stop-color="#CFE6FF"/></linearGradient></defs><rect width="260" height="150" rx="26" fill="url(#hs)"/>' +
+    '<g fill="none" stroke-width="7"><path d="M170 112a42 42 0 0 1 84 0" stroke="#F0442E"/><path d="M177 112a35 35 0 0 1 70 0" stroke="#FFC21A"/><path d="M184 112a28 28 0 0 1 56 0" stroke="#22B45E"/><path d="M191 112a21 21 0 0 1 42 0" stroke="#2F7BFF"/></g>' +
+    '<ellipse cx="60" cy="112" rx="40" ry="9" fill="#5BD16A"/><path d="M22 112 60 146 98 112z" fill="#A86E40"/><ellipse cx="140" cy="100" rx="24" ry="7" fill="#5BD16A"/><path d="M117 100 140 124 163 100z" fill="#A86E40"/><ellipse cx="212" cy="114" rx="34" ry="8" fill="#5BD16A"/>' +
+    '<path d="M126 74l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="#FFC21A"/>' +
+    '<g transform="translate(62 82)"><path d="M-14-14-20-34-4-20M14-14 20-34 4-20" fill="#FF8C33"/><circle r="22" fill="#FF8C33"/><ellipse cx="0" cy="6" rx="13" ry="10" fill="#FFEBC7"/><circle cx="-7" cy="-4" r="4" fill="#0E1B2B"/><circle cx="7" cy="-4" r="4" fill="#0E1B2B"/></g></svg>';
+  KG.boot({
+    id: 'hop', title: 'Sky Hop', bg: '#8CC4FF', controls: 'stick', webgl: true, art: art,
+    how: 'Hop across the islands to reach the rainbow. Arrows to run, space to jump.',
+    say: 'Hop across the islands to reach the rainbow! Run with the arrows, and press jump to hop.',
+    make: G.make, draw: draw,
+    hud: function (sim) { return [{ icon: 'heart', text: sim.lives }, { icon: 'star', text: sim.stars }]; },
+    onEvent: function (ev) { if (ev === 'lose1') KG.play('whoosh'); else KG.play(ev); }
+  });
+})();
+</script>
+</body>
+</html>

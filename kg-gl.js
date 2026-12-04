@@ -1,0 +1,162 @@
+/* Kiddo's Games 3D: a small toon renderer in raw WebGL2. Vertex colors, banded light, a rim,
+   ink outlines from an inverted hull, soft fog, and blob shadows. Meshes are built on the CPU
+   from a few primitives and uploaded once. */
+(function () {
+  var KG = window.KG;
+  var M4 = {
+    id: function () { return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; },
+    mul: function (a, b) { var o = new Array(16); for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) { var s = 0; for (var k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; },
+    persp: function (fov, asp, n, f) { var t = 1 / Math.tan(fov / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; },
+    look: function (e, c, u) {
+      var z = norm([e[0] - c[0], e[1] - c[1], e[2] - c[2]]), x = norm(cross(u, z)), y = cross(z, x);
+      return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1];
+    },
+    /* translate, then yaw about y, then scale: enough for every object in these games */
+    trs: function (x, y, z, yaw, sx, sy, sz) { var c = Math.cos(yaw || 0), s = Math.sin(yaw || 0); sx = sx == null ? 1 : sx; sy = sy == null ? sx : sy; sz = sz == null ? sx : sz;
+      return [c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, x, y, z, 1]; },
+    rotX: function (a) { var c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]; },
+    rotZ: function (a) { var c = Math.cos(a), s = Math.sin(a); return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; }
+  };
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function norm(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+  function hex(h) { var n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+  KG.M4 = M4; KG.hex = hex;
+
+  /* ---------- CPU mesh builder ---------- */
+  function Mesh() { this.p = []; this.n = []; this.c = []; }
+  Mesh.prototype.tri = function (a, b, c, col, na, nb, nc) {
+    var n = na ? null : norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
+    [a, b, c].forEach(function (v, i) { this.p.push(v[0], v[1], v[2]); var nn = na ? [na, nb, nc][i] : n; this.n.push(nn[0], nn[1], nn[2]); var cc = Array.isArray(col[0]) ? col[i] : col; this.c.push(cc[0], cc[1], cc[2]); }, this);
+    return this;
+  };
+  /* parametric surface: f(u,v) -> [point, normal]; col may be a function of the point */
+  Mesh.prototype.surf = function (f, nu, nv, col, mat) {
+    var g = [];
+    for (var i = 0; i <= nu; i++) { g.push([]); for (var j = 0; j <= nv; j++) { var r = f(i / nu, j / nv); if (mat) r = [xf(mat, r[0], 1), norm(xf(mat, r[1], 0))]; g[i].push(r); } }
+    for (i = 0; i < nu; i++) for (j = 0; j < nv; j++) {
+      var a = g[i][j], b = g[i + 1][j], c = g[i + 1][j + 1], d = g[i][j + 1];
+      var cl = typeof col === 'function' ? col(a[0], a[1]) : col;
+      this.tri(a[0], b[0], c[0], cl, a[1], b[1], c[1]); this.tri(a[0], c[0], d[0], cl, a[1], c[1], d[1]);
+    }
+    return this;
+  };
+  function xf(m, v, w) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12] * w, m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13] * w, m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14] * w]; }
+  Mesh.prototype.sphere = function (r, col, mat, nu, nv, squash) {
+    return this.surf(function (u, v) { var th = u * Math.PI * 2, ph = v * Math.PI, n = [Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)];
+      return [[n[0] * r, n[1] * r * (squash || 1), n[2] * r], n]; }, nu || 18, nv || 12, col, mat);
+  };
+  Mesh.prototype.cyl = function (r0, r1, h, col, mat, seg, capCol) {
+    seg = seg || 20; var sl = (r0 - r1) / h;
+    this.surf(function (u, v) { var th = -u * Math.PI * 2, r = r0 + (r1 - r0) * v; return [[Math.cos(th) * r, v * h, Math.sin(th) * r], norm([Math.cos(th), sl, Math.sin(th)])]; }, seg, 1, col, mat);
+    var me = this;
+    [[0, r0, -1], [h, r1, 1]].forEach(function (cap) {
+      if (cap[1] <= 0) return;
+      for (var i = 0; i < seg; i++) { var a = i / seg * Math.PI * 2, b = (i + 1) / seg * Math.PI * 2, y = cap[0], r = cap[1];
+        var P = [[0, y, 0], [Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(b) * r, y, Math.sin(b) * r]].map(function (p) { return mat ? xf(mat, p, 1) : p; });
+        var N = norm(mat ? xf(mat, [0, cap[2], 0], 0) : [0, cap[2], 0]);
+        if (cap[2] > 0) me.tri(P[0], P[2], P[1], capCol || col, N, N, N); else me.tri(P[0], P[1], P[2], capCol || col, N, N, N); }
+    });
+    return this;
+  };
+  Mesh.prototype.box = function (sx, sy, sz, col, mat, topCol) {
+    var me = this, F = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [0, 0, -1], [1, 0, 0]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]];
+    var hs = [sx / 2, sy / 2, sz / 2];
+    F.forEach(function (f) { var n = f[0], u = f[1], v = f[2];
+      var P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { var p = [0, 1, 2].map(function (k) { return (n[k] + u[k] * q[0] + v[k] * q[1]) * hs[k]; }); return mat ? xf(mat, p, 1) : p; });
+      var N = norm(mat ? xf(mat, n, 0) : n), c = n[1] > 0 && topCol ? topCol : col;
+      me.tri(P[0], P[1], P[2], c, N, N, N); me.tri(P[0], P[2], P[3], c, N, N, N); });
+    return this;
+  };
+  /* a puffy five-point star, the prize in every game */
+  Mesh.prototype.star = function (R, depth, col, mat) {
+    var pts = []; for (var i = 0; i < 10; i++) { var a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? R * 0.45 : R; pts.push([Math.cos(a) * r, -Math.sin(a) * r]); }
+    for (i = 0; i < 10; i++) { var a2 = pts[i], b = pts[(i + 1) % 10];
+      [1, -1].forEach(function (s) { var tip = [0, 0, depth * s]; var A = [a2[0], a2[1], 0], B = [b[0], b[1], 0];
+        var P = [tip, A, B].map(function (p) { return mat ? xf(mat, p, 1) : p; });
+        if (s > 0) this.tri(P[0], P[2], P[1], col); else this.tri(P[0], P[1], P[2], col); }, this); }
+    return this;
+  };
+
+  /* ---------- GPU ---------- */
+  /* Clay mode (uClay > 0): a fine value-noise bump in object space, as if pressed by thumbs, and a
+     faint color drift. Baked models (uBaked) carry Blender's ambient occlusion in their colors and
+     an emissive flag in alpha. */
+  var VS = '#version 300 es\nlayout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC;\n' +
+    'uniform mat4 uPV, uM; uniform float uHull; out vec3 vN, vW, vO; out vec4 vC;\n' +
+    'void main(){ vec3 p = aP + aN * uHull; vec4 w = uM * vec4(p,1.); vW = w.xyz; vO = aP; vN = mat3(uM) * aN; vC = aC; gl_Position = uPV * w; }';
+  var FS = '#version 300 es\nprecision highp float; in vec3 vN, vW, vO; in vec4 vC; out vec4 o;\n' +
+    'uniform vec3 uL, uEye, uFog, uTint, uInk; uniform vec2 uFogR; uniform float uUnlit, uAlpha, uHullOn, uClay, uBaked;\n' +
+    'float h3(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }\n' +
+    'float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);\n' +
+    ' return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),\n' +
+    '            mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }\n' +
+    'void main(){ if(uHullOn>.5){ o=vec4(uInk,1.); return; }\n' +
+    ' vec3 n = normalize(vN); vec3 c = vC.rgb * uTint; float emit = uBaked * vC.a;\n' +
+    ' if(uClay>0.){ vec3 q = vO*uClay; float e = .08;\n' +
+    '  vec3 g = vec3(vn(q+vec3(e,0,0))-vn(q-vec3(e,0,0)), vn(q+vec3(0,e,0))-vn(q-vec3(0,e,0)), vn(q+vec3(0,0,e))-vn(q-vec3(0,0,e)));\n' +
+    '  n = normalize(n - g*1.6); c *= .94 + .1*vn(q*.35); }\n' +
+    ' if(uUnlit<.5 && emit<.5){ float d = max(dot(n,uL),0.); float band = smoothstep(.05,.14,d)*.5 + smoothstep(.5,.62,d)*.24;\n' +
+    '  vec3 V = normalize(uEye - vW); float rim = pow(1.-max(dot(n,V),0.),3.)*.32;\n' +
+    '  vec3 H = normalize(uL+V); float spec = smoothstep(.93,.97,dot(n,H))*.18*uClay/(uClay+.001);\n' +
+    '  float hemi = .5+.5*n.y; c = c*(.46 + .2*hemi + band) + rim*vec3(1.,.97,.9) + spec; }\n' +
+    ' else if(emit>.5) c = c*1.15;\n' +
+    ' float f = clamp((distance(uEye,vW)-uFogR.x)/(uFogR.y-uFogR.x),0.,1.); c = mix(c,uFog,f*f);\n' +
+    ' o = vec4(c, uAlpha); }';
+  KG.GL = function (gl) {
+    function sh(t, s) { var x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(x); return x; }
+    var prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+    var U = {}; ['uPV', 'uM', 'uHull', 'uL', 'uEye', 'uFog', 'uTint', 'uInk', 'uFogR', 'uUnlit', 'uAlpha', 'uHullOn', 'uClay', 'uBaked'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    function drawG(g) { if (g.idx) gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, g.first * 2); else gl.drawArrays(gl.TRIANGLES, 0, g.n); }
+    var R = {
+      Mesh: Mesh,
+      /* A clay pack from scripts/kiddo_art/build_art.py: <name>.json (index) + <name>.bin (20-byte
+         vertices: f32 xyz, i8 normal, u8 rgba; then u16 indices). Resolves to {name: drawable}. */
+      loadPack: function (url) {
+        return Promise.all([fetch(url + '.json').then(function (r) { if (!r.ok) throw new Error(url); return r.json(); }),
+          fetch(url + '.bin').then(function (r) { if (!r.ok) throw new Error(url); return r.arrayBuffer(); })]).then(function (a) {
+          var meta = a[0], buf = a[1], vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+          var vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buf, 0, meta.vertexBytes), gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, 20, 12);
+          gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 20, 16);
+          var ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(buf, meta.vertexBytes, meta.indexBytes), gl.STATIC_DRAW);
+          gl.bindVertexArray(null);
+          var out = {}; Object.keys(meta.models).forEach(function (k) { var m = meta.models[k]; out[k] = { vao: vao, idx: true, first: m.first, count: m.count, min: m.min, max: m.max }; });
+          return out;
+        });
+      },
+      upload: function (m) {
+        var vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+        [m.p, m.n, m.c].forEach(function (arr, i) { var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 0, 0); });
+        gl.bindVertexArray(null); return { vao: vao, n: m.p.length / 3 };
+      },
+      frame: function (o) { /* o: {w,h,eye,at,fov,sky,fog,fogR,light} */
+        gl.viewport(0, 0, o.w, o.h); var s = o.sky || [0.55, 0.8, 1];
+        gl.clearColor(s[0], s[1], s[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.useProgram(prog);
+        var pv = M4.mul(M4.persp(o.fov || 1, o.w / o.h, 0.1, o.far || 400), M4.look(o.eye, o.at, [0, 1, 0]));
+        gl.uniformMatrix4fv(U.uPV, false, pv); gl.uniform3fv(U.uEye, o.eye); gl.uniform3fv(U.uL, norm(o.light || [0.4, 0.8, 0.3]));
+        var f = o.fog || s; gl.uniform3fv(U.uFog, f); gl.uniform2fv(U.uFogR, o.fogR || [40, 160]); gl.uniform3fv(U.uInk, o.ink || [0.06, 0.1, 0.17]);
+        R.pv = pv;
+      },
+      draw: function (g, m, opt) {
+        opt = opt || {};
+        gl.uniformMatrix4fv(U.uM, false, m); gl.uniform3fv(U.uTint, opt.tint || [1, 1, 1]); gl.uniform1f(U.uUnlit, opt.unlit ? 1 : 0);
+        gl.uniform1f(U.uAlpha, opt.alpha == null ? 1 : opt.alpha); gl.uniform1f(U.uClay, opt.clay == null ? (g.idx ? 9 : 0) : opt.clay); gl.uniform1f(U.uBaked, g.idx ? 1 : 0);
+        if (opt.alpha != null && opt.alpha < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+        gl.bindVertexArray(g.vao); if (opt.noCull) gl.disable(gl.CULL_FACE);
+        gl.uniform1f(U.uHullOn, 0); gl.uniform1f(U.uHull, 0); gl.cullFace(gl.BACK); drawG(g);
+        if (opt.outline) { gl.uniform1f(U.uHullOn, 1); gl.uniform1f(U.uHull, opt.outline); gl.cullFace(gl.FRONT); drawG(g); gl.cullFace(gl.BACK); }
+        if (opt.alpha != null && opt.alpha < 1) { gl.disable(gl.BLEND); gl.depthMask(true); }
+        if (opt.noCull) gl.enable(gl.CULL_FACE);
+      }
+    };
+    /* stock pieces every 3D game uses */
+    var shadow = new Mesh(); for (var i = 0; i < 24; i++) { var a = i / 24 * Math.PI * 2, b = (i + 1) / 24 * Math.PI * 2; shadow.tri([0, 0, 0], [Math.cos(b), 0, Math.sin(b)], [Math.cos(a), 0, Math.sin(a)], [0, 0, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]); }
+    R.shadow = R.upload(shadow);
+    R.sphere = R.upload(new Mesh().sphere(1, [1, 1, 1]));
+    R.blob = function (x, y, z, r, a) { R.draw(R.shadow, M4.trs(x, y + 0.03, z, 0, r, 1, r), { unlit: true, alpha: a == null ? 0.28 : a, tint: [1, 1, 1] }); };
+    return R;
+  };
+})();
