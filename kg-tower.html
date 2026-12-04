@@ -15,16 +15,23 @@
    on the top block if it is close enough over it, and tumbles off if not. Stack eight to win; each
    tumble uses up one of the spare blocks.
    d = 0: a slow block, a wide landing zone and three spares. d = 1: fast, narrow and one spare.
-   The blocks come in a pattern (AB, then ABC, then AABB), so the tower is a pattern to read. */
+   The blocks come in a pattern shown on a card (AB and AAB low down; ABC and AABB in the middle; ABCD and
+   AABBC at the top), four shapes in four colors. Before each block he picks which shape comes next, from
+   two choices (three past level 4); a wrong pick only costs a moment. The slider alternates: one floor it
+   slides left and right, the next it slides front and back, so he judges depth as well as side to side. */
 (function () {
-  var KG = window.KG, H = 8, G = 14, HOVER = 2.6, PATS = ['AB', 'ABC', 'AABB'];
+  var KG = window.KG, H = 8, G = 14, HOVER = 2.6, PATS = [['AB', 'AAB', 'ABB'], ['ABC', 'AABB', 'ABBC', 'ACB'], ['ABCD', 'AABBC', 'ABCB', 'AABC', 'ABCDD']];
   function make(d, seed) {
-    var rng = KG.rng(seed), pat = PATS[d < 0.35 ? 0 : d < 0.7 ? 1 : 2];
+    var rng = KG.rng(seed), band = PATS[d < 0.35 ? 0 : d < 0.7 ? 1 : 2], pat = band[Math.floor(rng() * band.length)];
+    var look = [0, 1, 2, 3]; for (var i = 3; i > 0; i--) { var j = Math.floor(rng() * (i + 1)), q = look[i]; look[i] = look[j]; look[j] = q; }   /* which shape each letter is, fresh each round */
     var sim = {
       d: d, t: 0, events: [], done: false, won: false, need: H, stack: [], misses: 0, spare: Math.round(KG.lerp(3, 1, d)),
       A: KG.lerp(2.1, 3.1, d), v: KG.lerp(1.4, 4.4, d), tol: KG.lerp(0.62, 0.3, d), pat: pat, n: 0,
-      state: 'wait', wait: 0.6, u: 0, dir: 1, y: 0, vy: 0, x: 0, age: 0, falling: null, tumbles: [], endT: -1,
+      state: 'wait', wait: 0.6, u: 0, dir: 1, y: 0, vy: 0, x: 0, z: 0, age: 0, falling: null, tumbles: [], endT: -1, look: look, opts: [], nopts: d < 0.35 ? 2 : 3, wrong: -1,
       cx: function () { return this.stack.length ? this.stack[this.stack.length - 1].x : 0; },
+      cz: function () { return this.stack.length ? this.stack[this.stack.length - 1].z : 0; },
+      ax: function () { return this.stack.length % 2; },   /* 0: slides left-right; 1: slides front-back */
+      letters: function () { var s = 'ABCD'.slice(0, Math.max(2, this.pat.split('').reduce(function (m, c) { return Math.max(m, 'ABCD'.indexOf(c) + 1); }, 0))); return s; },
       top: function () { return this.stack.length; },
       letter: function (i) { return this.pat[i % this.pat.length]; },
       /* seconds until the sliding block next passes over the top block, looking at least `after` ahead */
@@ -37,28 +44,38 @@
         if (this.done) return;
         this.t += dt; inp = inp || {};
         var me = this;
-        this.tumbles.forEach(function (b) { b.vy -= G * dt; b.y += b.vy * dt; b.x += b.vx * dt; b.rot += b.vr * dt; });
+        this.tumbles.forEach(function (b) { b.vy -= G * dt; b.y += b.vy * dt; b.x += b.vx * dt; b.z += b.vz * dt; b.rot += b.vr * dt; });
         this.tumbles = this.tumbles.filter(function (b) { return b.y > -12; });
         if (this.endT > 0) { if (this.t >= this.endT) this.done = true; return; }
-        if (this.state === 'wait') { this.wait -= dt; if (this.wait <= 0) { this.state = 'swing'; this.dir = rng() < 0.5 ? 1 : -1; this.u = -this.dir * this.A; this.age = 0; } return; }
+        if (this.state === 'wait') { this.wait -= dt; if (this.wait <= 0) {
+            /* which comes next? the right one and one or two others, from the shapes the pattern uses (and a stranger if it uses only two) */
+            var right = this.letter(this.n), pool = 'ABCD'.split('').filter(function (c) { return c !== right; }), use = this.letters();
+            pool.sort(function (a, b) { return (use.indexOf(a) < 0) - (use.indexOf(b) < 0) || rng() - 0.5; });
+            this.opts = [right].concat(pool.slice(0, this.nopts - 1)).sort(function () { return rng() - 0.5; });
+            this.state = 'pick'; this.age = 0; this.wrong = -1; } return; }
+        if (this.state === 'pick') { this.age += dt;
+          if (inp.tap && inp.tap.opt != null && this.opts[inp.tap.opt] != null) {
+            if (this.opts[inp.tap.opt] === this.letter(this.n)) { this.events.push({ s: 'pick', k: this.letter(this.n) }); this.state = 'swing'; this.dir = rng() < 0.5 ? 1 : -1; this.u = -this.dir * this.A; this.age = 0; }
+            else { this.wrong = inp.tap.opt; this.events.push({ s: 'bump', nope: this.opts[inp.tap.opt] }); } }
+          return; }
         if (this.state === 'swing') {
           this.age += dt; this.u += this.dir * this.v * dt;
           if (this.u > this.A) { this.u = this.A; this.dir = -1; } if (this.u < -this.A) { this.u = -this.A; this.dir = 1; }
-          this.x = this.cx() + this.u; this.y = this.top() + HOVER;
+          var ax = this.ax(); this.x = this.cx() + (ax ? 0 : this.u); this.z = this.cz() + (ax ? this.u : 0); this.y = this.top() + HOVER;
           if (inp.tap || inp.fire || inp.jump) { this.state = 'fall'; this.vy = 0; this.events.push('whoosh'); }
           return;
         }
         if (this.state === 'fall') {
           this.vy -= G * dt; this.y += this.vy * dt;
           if (this.y <= this.top()) {
-            var off = this.x - this.cx(), tol = this.stack.length ? this.tol : Math.max(this.tol, 0.9);
+            var ax2 = this.ax(), off = ax2 ? this.z - this.cz() : this.x - this.cx(), tol = this.stack.length ? this.tol : Math.max(this.tol, 0.9);
             if (Math.abs(off) <= tol) {
               var perfect = Math.abs(off) < 0.12;
-              this.stack.push({ x: perfect ? this.cx() : this.x, k: this.letter(this.n), land: this.t, perfect: perfect }); this.n++;
+              this.stack.push({ x: perfect ? this.cx() : this.x, z: perfect ? this.cz() : this.z, k: this.letter(this.n), land: this.t, perfect: perfect }); this.n++;
               this.events.push({ s: perfect ? 'star' : 'coin', k: this.stack.length, h: this.stack.length });
               if (this.stack.length >= H) { this.won = true; this.endT = this.t + 1.6; }
             } else {
-              this.tumbles.push({ x: this.x, y: this.top(), vx: Math.sign(off) * 2.5, vy: 1.5, rot: 0, vr: Math.sign(off) * -4, k: this.letter(this.n) });
+              this.tumbles.push({ x: this.x, z: this.z, y: this.top(), vx: ax2 ? 0 : Math.sign(off) * 2.5, vz: ax2 ? Math.sign(off) * 2.5 : 0, vy: 1.5, rot: 0, vr: Math.sign(off) * -4, ax: ax2, k: this.letter(this.n) });
               this.misses++; this.events.push('bump');
               if (this.misses > this.spare) { this.won = false; this.endT = this.t + 1.4; }
             }
@@ -75,6 +92,12 @@
   function controller(k, rng) {
     var plan = null, lapseEnd = -1, lastN = -1;
     return function (sim, t) {
+      if (sim.state === 'pick') {   /* he looks at the card and the tower, then taps a shape; sometimes the wrong one */
+        if (sim.age < Math.max(0.4, 2 * k.react + k.reactSd * rng.gauss()) || sim.wrong >= 0 && sim.age < 1.2 + 2 * k.react) return {};
+        var right = sim.opts.indexOf(sim.letter(sim.n)), wrongPick = rng() < Math.min(0.45, k.mistake * 2.5);
+        if (rng() > 0.04) return {};   /* taps at an unhurried moment */
+        return { tap: { x: 0, y: 0, opt: wrongPick ? (right + 1) % sim.opts.length : right } };
+      }
       if (sim.state !== 'swing') { plan = null; return {}; }
       if (t < lapseEnd) return {};
       if (plan === null) {
@@ -97,7 +120,11 @@
    in clay digits beside the tower. */
 (function () {
   var G = KG.games.tower, M4 = KG.M4, R = null, clay = {}, mesh = {}, cam = null, booms = [], words = [];
-  var LOOK = { A: { shape: 'block_square', c: [0.94, 0.27, 0.18], name: 'red' }, B: { shape: 'block_circle', c: [0.18, 0.48, 1], name: 'blue' }, C: { shape: 'block_square', c: [1, 0.76, 0.1], name: 'yellow' } };
+  /* four shapes, each its own color, each seen face-on as the shape it is: a square, a circle (a log lying
+     across), a hexagon and a star. Which letter of the pattern gets which shape changes every round. */
+  var LOOKS = [{ shape: 'square', c: [0.94, 0.27, 0.18], css: '#F0442E', name: 'red square' }, { shape: 'circle', c: [0.18, 0.48, 1], css: '#2F7BFF', name: 'blue circle' },
+    { shape: 'hexagon', c: [1, 0.76, 0.1], css: '#FFC21A', name: 'yellow hexagon' }, { shape: 'star', c: [0.6, 0.38, 1], css: '#8B5CF6', name: 'purple star' }], SIM = null;
+  function LK(k) { return LOOKS[SIM.look['ABCD'.indexOf(k)]]; }
   function build(gl) {
     R = KG.GL(gl); R.loadPack('/kg-art/tower').then(function (m) { clay = m; }).catch(function () {});
     var M = R.Mesh, sky = new M();
@@ -119,23 +146,38 @@
         sm.box(0.06, 0.03, 0.06, [1, 0.97, 0.88], M4.trs((x - 0.5) * 3.4, 0.015, (y - 0.5) * 3.4)); }
       return R.upload(sm); });
     var ball = new M(); ball.sphere(1, [1, 1, 1], null, 10, 7); mesh.ball = R.upload(ball);
+    var sq = new M(); sq.box(0.96, 0.96, 0.96, [1, 1, 1], M4.trs(0, 0.48, 0)); mesh.square = R.upload(sq);
+    var lg = new M(); lg.cyl(0.5, 0.5, 1, [1, 1, 1], M4.mul(M4.trs(0, 0.5, -0.5), M4.rotX(Math.PI / 2)), 28); mesh.circle = R.upload(lg);
+    var hx = new M(); hx.cyl(0.577, 0.577, 1, [1, 1, 1], M4.mul(M4.trs(0, 0.5, -0.5), M4.rotX(Math.PI / 2)), 6); mesh.hexagon = R.upload(hx);
+    var sr = new M(); sr.star(0.58, 0.42, [1, 1, 1], M4.trs(0, 0.5, 0)); mesh.star = R.upload(sr);
     var rope = new M(); rope.box(0.05, 1, 0.05, [1, 1, 1], M4.trs(0, 0.5, 0)); mesh.rope = R.upload(rope);
     var cl = new M(); [[0, 0, 0, 1], [0.95, -0.15, 0.2, 0.72], [-0.95, -0.2, 0, 0.68], [0.35, 0.42, -0.1, 0.7]].forEach(function (q) { cl.sphere(q[3], [1, 1, 1], M4.trs(q[0], q[1], q[2]), 12, 8); }); mesh.cloud = R.upload(cl);
   }
   var CHLADNI = [[1, 2, 1], [2, 3, -1], [1, 3, 1], [3, 4, -1], [2, 4, 1], [1, 4, -1], [3, 5, 1], [2, 5, -1], [4, 5, 1]], plate = { h: -1, prev: 0, t0: -9 };
-  function block(k, m, opt) { var L = LOOK[k], mdl = clay[L.shape]; R.draw(mdl || mesh.ball, mdl ? m : M4.mul(m, M4.trs(0, 0.5, 0, 0, 0.5)), Object.assign({ outline: 0.025, tint: L.c, clay: 5 }, opt || {})); }
+  function block(k, m, opt) { var L = LK(k), mdl = L.shape === 'square' && clay.block_square ? clay.block_square : mesh[L.shape]; R.draw(mdl, m, Object.assign({ outline: 0.025, tint: L.c, clay: 5, noCull: L.shape === 'star' }, opt || {})); }
+  var optBox = null;
+  /* a shape drawn flat, as on the card and the buttons */
+  function shape(c, L, x, y, s, alpha) { c.globalAlpha = alpha; c.fillStyle = L.css; c.beginPath(); var r = s / 2;
+    if (L.shape === 'square') c.roundRect(x - r, y - r, s, s, s * 0.16);
+    else if (L.shape === 'circle') c.arc(x, y, r, 0, Math.PI * 2);
+    else if (L.shape === 'hexagon') for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2; c[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r * 1.08, y + Math.sin(a) * r * 1.08); }
+    else for (var j = 0; j < 10; j++) { var b = j / 10 * Math.PI * 2 - Math.PI / 2, rr = j % 2 ? r * 0.48 : r * 1.12; c[j ? 'lineTo' : 'moveTo'](x + Math.cos(b) * rr, y + Math.sin(b) * rr); }
+    c.closePath(); c.fill(); c.lineWidth = s * 0.08; c.strokeStyle = '#0E1B2B'; c.stroke(); c.globalAlpha = 1; }
+  function loopArrow(c, x, y, r) { c.strokeStyle = '#8B5CF6'; c.lineWidth = r * 0.28; c.beginPath(); c.arc(x, y, r, -Math.PI * 0.85, Math.PI * 0.6); c.stroke();
+    var a = Math.PI * 0.6, ex = x + Math.cos(a) * r, ey = y + Math.sin(a) * r; c.fillStyle = '#8B5CF6'; c.beginPath(); c.moveTo(ex - r * 0.5, ey - r * 0.1); c.lineTo(ex + r * 0.35, ey - r * 0.4); c.lineTo(ex + r * 0.1, ey + r * 0.45); c.closePath(); c.fill(); }
   function digits(n, x, y, z, s, tint) { var str = String(n), w = 0.62 * s; for (var i = 0; i < str.length; i++) { var g = clay['glyph_' + str[i]]; if (g) R.draw(g, M4.trs(x + (i - (str.length - 1) / 2) * w, y, z, 0, s), { outline: 0.025, tint: tint }); } }
   function draw(gl, sim, view) {
     if (!R) build(gl);
     var t = view.t, asp = view.w / view.h, h = sim.stack.length, top = Math.max(h, 2);
     var span = Math.max(5.2, (sim.A + 1.5) / Math.max(0.55, asp)), D = span / Math.tan(0.45) * 0.95;
-    var want = [sim.cx() * 0.5, top * 0.75 + 2.2, D], at = [sim.cx() * 0.5, top * 0.75 + 0.9, 0];
+    SIM = sim; var AZ = 0.62;   /* a three-quarter view, so front-back slides read as clearly as left-right ones */
+    var want = [sim.cx() * 0.5 + Math.sin(AZ) * D, top * 0.75 + 2.6, sim.cz() * 0.5 + Math.cos(AZ) * D], at = [sim.cx() * 0.5, top * 0.75 - 0.1, sim.cz() * 0.5], BG = M4.trs(0, 0, 0, AZ);   /* the backdrop turns with the view */
     if (!cam || sim.t < 0.05) cam = { e: want.slice(), a: at.slice() };
     for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.06; cam.a[i] += (at[i] - cam.a[i]) * 0.06; }
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.5, 0.75, 1], fog: [0.8, 0.9, 1], fogR: [40, 120], far: 260, light: [0.5, 0.85, 0.6] });
-    R.draw(mesh.sky, M4.trs(0, 0, -90), { unlit: true, glow: true });
-    [[-40, -70, 22], [10, -80, 30], [45, -64, 20], [-14, -50, 12]].forEach(function (q) { R.draw(mesh.hill, M4.trs(q[0], -q[2] * 0.75 - 2, q[1] - 30, 0, q[2] * 1.4, q[2], q[2]), { clay: 1 }); });
-    [[-18, 13, -40, 3.2], [16, 17, -46, 4], [3, 22, -55, 3.5], [-30, 22, -60, 4.5]].forEach(function (q, k) { R.draw(mesh.cloud, M4.trs(q[0] + Math.sin(t * 0.1 + k) * 2, q[1], q[2], 0, q[3], q[3] * 0.65, q[3]), { clay: 2, tint: [1.12, 1.12, 1.16] }); });
+    R.draw(mesh.sky, M4.mul(BG, M4.trs(0, 0, -90)), { unlit: true, glow: true });
+    [[-40, -70, 22], [10, -80, 30], [45, -64, 20], [-14, -50, 12]].forEach(function (q) { R.draw(mesh.hill, M4.mul(BG, M4.trs(q[0], -q[2] * 0.75 - 2, q[1] - 30, 0, q[2] * 1.4, q[2], q[2])), { clay: 1 }); });
+    [[-18, 13, -40, 3.2], [16, 17, -46, 4], [3, 22, -55, 3.5], [-30, 22, -60, 4.5]].forEach(function (q, k) { R.draw(mesh.cloud, M4.mul(BG, M4.trs(q[0] + Math.sin(t * 0.1 + k) * 2, q[1], q[2], 0, q[3], q[3] * 0.65, q[3])), { clay: 2, tint: [1.12, 1.12, 1.16] }); });
     R.draw(mesh.knoll, M4.trs(0, -2.2, -1, 0, 9, 2.2, 6), { clay: 2 });
     /* each landing rings the plate: it buzzes, the old sand figure scatters, the next one gathers */
     if (h !== plate.h) { plate.prev = plate.h < 0 ? h : plate.h; plate.h = h; plate.t0 = plate.h === 0 ? -9 : t; }
@@ -146,34 +188,51 @@
     R.draw(sa, M4.trs(0, buzz, 0), { alpha: pk, unlit: true });
     /* the tower, each block landing with a little squash, and the count beside it */
     sim.stack.forEach(function (b, k) { var a = sim.t - b.land, sq = a < 0.25 ? 1 - Math.sin(a / 0.25 * Math.PI) * 0.18 : 1;
-      block(b.k, M4.trs(b.x, k, 0, 0, 1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)));
+      block(b.k, M4.trs(b.x, k, b.z, 0, 1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)));
       digits(k + 1, sim.cx() - 1.9 - sim.A * 0.0, k + 0.15, 0.3, 0.75, k === h - 1 ? [1.05, 0.85, 0.3] : [0.9, 0.9, 0.95]); });
     for (var e = h; e < sim.need; e++) R.draw(mesh.ball, M4.trs(sim.cx() - 1.9, e + 0.5, 0.3, 0, 0.09), { tint: [1, 1, 1], alpha: 0.6, unlit: true });
     /* the crane: a cloud riding on the slider, a rope, the block (or its pattern ghost, waiting) */
     var nk = sim.letter(sim.n), y = sim.state === 'swing' || sim.state === 'fall' ? sim.y : h + 2.6, cy = y + 1.9;
     if (sim.endT < 0) {
-      var cxp = sim.state === 'wait' ? sim.cx() + sim.u : sim.x;
-      R.draw(mesh.cloud, M4.trs(cxp, cy, 0, 0, 1, 0.65, 0.9), { clay: 2, tint: [1.12, 1.12, 1.16] });
-      if (sim.state === 'swing') { R.draw(mesh.rope, M4.trs(sim.x, y + 1, 0, 0, 1, cy - y - 1.3, 1), { unlit: true, tint: [0.4, 0.35, 0.3] }); block(nk, M4.trs(sim.x, y, 0, Math.sin(t * 3) * 0.08)); }
-      if (sim.state === 'fall') block(nk, M4.trs(sim.x, y, 0));
-      if (sim.state === 'wait') block(nk, M4.trs(cxp, y + Math.sin(t * 4) * 0.05, 0), { alpha: 0.35, outline: 0 });
+      var still = sim.state === 'wait' || sim.state === 'pick', cxp = still ? sim.cx() : sim.x, czp = still ? sim.cz() : sim.z;
+      R.draw(mesh.cloud, M4.trs(cxp, cy, czp, 0, 1, 0.65, 0.9), { clay: 2, tint: [1.12, 1.12, 1.16] });
+      if (sim.state === 'swing' || sim.state === 'fall') {
+        /* its shadow on the top of the tower: the aiming guide, in depth as well as across */
+        R.blob(sim.x + 0.5 * 0, h + 0.02, sim.z, 0.6, 0.35);
+        if (sim.state === 'swing') R.draw(mesh.rope, M4.trs(sim.x, y + 1, sim.z, 0, 1, cy - y - 1.3, 1), { unlit: true, tint: [0.4, 0.35, 0.3] });
+        block(nk, M4.trs(sim.x, y, sim.z, sim.state === 'swing' ? Math.sin(t * 3) * 0.08 : 0));
+        /* the slide's track: a faint line along the way it is moving */
+        var ax = sim.ax(); for (var q2 = -6; q2 <= 6; q2++) R.draw(mesh.ball, M4.trs(sim.cx() + (ax ? 0 : q2 * sim.A / 6), cy + 0.7, sim.cz() + (ax ? q2 * sim.A / 6 : 0), 0, 0.05), { unlit: true, alpha: 0.5 });
+      }
+      if (sim.state === 'pick') R.draw(mesh.ball, M4.trs(cxp, y + 0.5, czp, 0, 0.55 + 0.05 * Math.sin(t * 5)), { unlit: true, alpha: 0.25, tint: [0.75, 0.6, 1] });
     }
-    sim.tumbles.forEach(function (b) { block(b.k, M4.mul(M4.trs(b.x, b.y + 0.5, 0), M4.mul(M4.rotZ(b.rot), M4.trs(0, -0.5, 0)))); });
+    sim.tumbles.forEach(function (b) { block(b.k, M4.mul(M4.trs(b.x, b.y + 0.5, b.z), M4.mul(b.ax ? M4.rotX(-b.rot) : M4.rotZ(b.rot), M4.trs(0, -0.5, 0)))); });
     /* a roof and a pom cheering when the tower is done */
-    if (sim.won && clay.block_triangle) { var dy = Math.max(0, 1 - (sim.t - sim.endT + 1.6) * 3) * 3; R.draw(clay.block_triangle, M4.trs(sim.cx(), h - 0.17 + dy, 0, 0, 1.15), { outline: 0.025, tint: [0.55, 0.36, 0.96] }); }
-    if (sim.won) R.gem(M4.trs(sim.cx(), h + 1.5 + Math.sin(t * 2) * 0.15 + Math.max(0, 1 - (sim.t - sim.endT + 1.6) * 3) * 3, 0, t * 0.8, 0.55), R.gemU(t, 0));
+    if (sim.won && clay.block_triangle) { var dy = Math.max(0, 1 - (sim.t - sim.endT + 1.6) * 3) * 3; R.draw(clay.block_triangle, M4.trs(sim.cx(), h - 0.17 + dy, sim.cz(), 0, 1.15), { outline: 0.025, tint: [0.55, 0.36, 0.96] }); }
+    if (sim.won) R.gem(M4.trs(sim.cx(), h + 1.5 + Math.sin(t * 2) * 0.15 + Math.max(0, 1 - (sim.t - sim.endT + 1.6) * 3) * 3, sim.cz(), t * 0.8, 0.55), R.gemU(t, 0));
     if (clay.pom) R.draw(clay.pom, M4.trs(2.4, Math.abs(Math.sin(t * (sim.won ? 8 : 2))) * (sim.won ? 0.6 : 0.1), 1.2, -0.5, 0.9), { outline: 0.025 });
-    sim.events.forEach(function (ev) { if (ev && (ev.s === 'coin' || ev.s === 'star')) { var b = sim.stack[sim.stack.length - 1]; for (var q = 0; q < (ev.s === 'star' ? 18 : 8); q++) { var an = q / 18 * Math.PI * 2; booms.push({ x: b.x + Math.cos(an) * 0.6, y: h - 0.9, vx: Math.cos(an) * 3, vy: Math.abs(Math.sin(an)) * 3 + 1, a: 1, c: ev.s === 'star' ? [1, 0.82, 0.2] : [1, 1, 1] }); } words.push({ t: t, txt: String(h), x: b.x, y: h }); } });
+    sim.events.forEach(function (ev) { if (ev && (ev.s === 'coin' || ev.s === 'star')) { var b = sim.stack[sim.stack.length - 1]; for (var q = 0; q < (ev.s === 'star' ? 18 : 8); q++) { var an = q / 18 * Math.PI * 2; booms.push({ x: b.x + Math.cos(an) * 0.6, z: b.z, y: h - 0.9, vx: Math.cos(an) * 3, vy: Math.abs(Math.sin(an)) * 3 + 1, a: 1, c: ev.s === 'star' ? [1, 0.82, 0.2] : [1, 1, 1] }); } words.push({ t: t, txt: String(h), x: b.x, y: h }); } });
     booms = booms.filter(function (b) { b.a -= 0.03; b.x += b.vx / 60; b.y += b.vy / 60; b.vy -= 8 / 60; return b.a > 0; });
-    booms.forEach(function (b) { R.draw(mesh.ball, M4.trs(b.x, b.y, 0.6, 0, 0.12 * b.a + 0.03), { tint: b.c }); });
-    /* the pattern strip on the 2D layer: what the tower says so far, and a ? for what comes next */
+    booms.forEach(function (b) { R.draw(mesh.ball, M4.trs(b.x, b.y, (b.z || 0) + 0.6, 0, 0.12 * b.a + 0.03), { tint: b.c }); });
+    /* the 2D layer: the pattern card (one round of the pattern, then "again"), the tower so far read upward
+       as a strip, and when it is time to choose, big shape buttons */
     var c = view.ink; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
-    var u = Math.round(26 * view.dpr * Math.min(1.1, view.w / 600 + 0.4)), x0 = u * 1.2, y0 = c.canvas.height - u * 1.4, show = sim.stack.slice(-6);
-    function chip(k, x, alpha) { var L = LOOK[k]; c.globalAlpha = alpha; c.fillStyle = 'rgb(' + L.c.map(function (v) { return Math.round(Math.min(1, v) * 255); }).join(',') + ')'; c.beginPath(); if (L.shape === 'block_circle') c.arc(x, y0, u * 0.5, 0, Math.PI * 2); else c.roundRect(x - u * 0.5, y0 - u * 0.5, u, u, u * 0.18); c.fill(); c.lineWidth = u * 0.08; c.strokeStyle = '#0E1B2B'; c.stroke(); c.globalAlpha = 1; }
+    var u = Math.round(26 * view.dpr * Math.min(1.1, view.w / 600 + 0.4)), font = getComputedStyle(document.body).fontFamily;
+    var cardY = 80 * view.dpr + u, unit = sim.pat.split(''), cw = (unit.length + 1.6) * u * 1.3;
+    c.fillStyle = 'rgba(255,248,236,.92)'; c.beginPath(); c.roundRect(u * 0.5, cardY - u * 0.95, cw, u * 1.9, u * 0.5); c.fill();
+    c.strokeStyle = '#8B5CF6'; c.lineWidth = u * 0.08; c.setLineDash([u * 0.25, u * 0.18]); c.stroke(); c.setLineDash([]);
+    unit.forEach(function (k, i) { shape(c, LK(k), u * 1.3 + i * u * 1.3, cardY, u * 0.8, 1); });
+    loopArrow(c, u * 1.3 + unit.length * u * 1.3, cardY, u * 0.45);
+    var y0 = c.canvas.height - u * 1.4, x0 = u * 1.2, show = sim.stack.slice(-6);
     c.fillStyle = 'rgba(255,248,236,.85)'; c.beginPath(); c.roundRect(x0 - u * 0.8, y0 - u * 0.85, (show.length + 1) * u * 1.35 + u * 0.6, u * 1.7, u * 0.85); c.fill();
-    show.forEach(function (b, k) { chip(b.k, x0 + k * u * 1.35, 1); });
-    var qx = x0 + show.length * u * 1.35; if (sim.endT < 0) { c.font = '600 ' + Math.round(u * 1.05) + 'px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#8B5CF6'; c.fillText('?', qx, y0 + u * 0.05); }
-    words = words.filter(function (w) { return t - w.t < 1.1; });
+    show.forEach(function (b, k) { shape(c, LK(b.k), x0 + k * u * 1.35, y0, u, 1); });
+    var qx = x0 + show.length * u * 1.35; if (sim.endT < 0) { c.font = '600 ' + Math.round(u * 1.05) + 'px ' + font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#8B5CF6'; c.fillText('?', qx, y0 + u * 0.05); }
+    optBox = null;
+    if (sim.state === 'pick' && sim.endT < 0) { var B = Math.round(Math.min(c.canvas.width / (sim.opts.length + 1), 120 * view.dpr)), gap = B * 0.25, tw = sim.opts.length * B + (sim.opts.length - 1) * gap, bx0 = (c.canvas.width - tw) / 2, by = c.canvas.height - u * 2.4 - B;
+      optBox = { x0: bx0 / view.dpr, y: by / view.dpr, B: B / view.dpr, gap: gap / view.dpr, n: sim.opts.length };
+      sim.opts.forEach(function (k, i) { var bx = bx0 + i * (B + gap), pulse = 1 + 0.04 * Math.sin(t * 4 + i);
+        c.fillStyle = sim.wrong === i ? 'rgba(240,68,46,.25)' : 'rgba(255,248,236,.95)'; c.beginPath(); c.roundRect(bx, by, B, B, B * 0.22); c.fill(); c.lineWidth = B * 0.04; c.strokeStyle = '#0E1B2B'; c.stroke();
+        shape(c, LK(k), bx + B / 2, by + B / 2, B * 0.55 * pulse, sim.wrong === i ? 0.35 : 1); }); }    words = words.filter(function (w) { return t - w.t < 1.1; });
     words.forEach(function (w) { var k = (t - w.t) / 1.1, s = R.project([w.x + 0.9, w.y + k, 0.6]), fs = Math.round(40 * view.dpr * Math.min(1, view.w / 700 + 0.3)); c.globalAlpha = 1 - k * k; c.font = '600 ' + fs + 'px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'left'; c.lineWidth = fs * 0.16; c.strokeStyle = '#0E1B2B'; c.strokeText(w.txt, s[0] * c.canvas.width, s[1] * c.canvas.height); c.fillStyle = '#FFC21A'; c.fillText(w.txt, s[0] * c.canvas.width, s[1] * c.canvas.height); c.globalAlpha = 1; });
   }
   var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#8CC4FF"/><ellipse cx="130" cy="160" rx="150" ry="40" fill="#5DBB6A"/>' +
@@ -181,12 +240,15 @@
     '<rect x="170" y="14" width="36" height="24" rx="12" fill="#2F7BFF" opacity=".9"/><path d="M188 0v14" stroke="#7A6150" stroke-width="3"/><text x="60" y="80" font-size="40" font-weight="600" fill="#8B5CF6" font-family="sans-serif">?</text></svg>';
   KG.boot({
     id: 'tower', title: 'Tower Tumble', bg: '#8CC4FF', controls: 'tap', webgl: true, overlay: true, art: art,
-    how: 'Tap to drop the block onto the tower. Stack eight! Red, blue, red, blue... what comes next?',
-    say: 'Tap to drop the block right on top of the tower. Stack eight blocks! Look at the colors: red, blue, red, blue. What comes next?',
+    how: 'Look at the pattern card. Pick the shape that comes next, then tap to drop it right on the tower. Stack eight!',
+    say: 'Look at the pattern card. Which shape comes next? Tap it, then tap again to drop it right on top of the tower. Stack eight blocks!',
+    toSim: function (px, py) { var o = optBox; if (o) for (var i = 0; i < o.n; i++) { var bx = o.x0 + i * (o.B + o.gap); if (px >= bx && px <= bx + o.B && py >= o.y && py <= o.y + o.B) return { x: px, y: py, opt: i }; } return { x: px, y: py }; },
     make: G.make, draw: draw,
     hud: function (sim) { return [{ svg: '<svg viewBox="0 0 24 24"><rect x="6" y="13" width="12" height="8" rx="2" fill="#F0442E"/><rect x="6" y="4" width="12" height="8" rx="4" fill="#2F7BFF"/></svg>', text: sim.stack.length + ' / ' + sim.need }, { svg: '<svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z" fill="#FF4F9A"/></svg>', text: Math.max(0, sim.spare - sim.misses + 1) }]; },
     endNote: function (sim, won) { return won ? 'Eight blocks tall!' : 'You stacked ' + sim.stack.length + '!'; },
-    onEvent: function (ev, sim) { KG.play(ev.s || ev, ev.k); if (ev.h) KG.say(String(ev.h)); }
+    onEvent: function (ev, sim) { KG.play(ev.s === 'pick' ? 'pop' : ev.s || ev, ev.k); if (ev.h) KG.say(String(ev.h));
+      if (ev.s === 'pick') { var n = LK(ev.k).name; KG.say(n[0].toUpperCase() + n.slice(1) + '!'); }
+      if (ev.nope) KG.say('Not that one. Look at the card!'); }
   });
 })();
 </script>
