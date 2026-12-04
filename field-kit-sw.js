@@ -21,6 +21,9 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    /* drop the site pages an earlier worker saved by mistake */
+    const c = await caches.open(CACHE);
+    for (const q of await c.keys()) { const p = new URL(q.url); if (p.origin === location.origin && !/^\/field-kit[\w-]*\.(html|js)$/.test(p.pathname) && !p.pathname.startsWith('/pdx/')) await c.delete(q); }
     await self.clients.claim();
   })());
 });
@@ -31,7 +34,10 @@ self.addEventListener('fetch', e => {
   const url = new URL(r.url);
   const sameOrigin = url.origin === location.origin;
   const isFont = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
-  if (!sameOrigin && !isFont) return;                 /* nothing else is ours to answer */
+  /* only the field kit's own files: the worker sits at the site root, so without this it froze every page
+     of fluidta.com on any phone that had ever opened the kit */
+  const ours = sameOrigin && (/^\/field-kit[\w-]*\.(html|js)$/.test(url.pathname) || url.pathname.startsWith('/pdx/'));
+  if (!ours && !isFont) return;                       /* everything else goes to the network as usual */
 
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
