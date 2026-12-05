@@ -63,6 +63,9 @@ whole.push('A sun berry! You got big!', 'Feathers! Press jump again in the air!'
 whole.push('Up we go! Floor 2!', 'Top floor! The jar is up here!', 'Down we go! Floor 1!', 'Down we go! Floor 2!');
 // Splash Shot: one line as each way of throwing begins
 whole.push('Tap a critter to throw your water balloon!', 'Slingshot time! Pull back, aim, and let go!', 'Bow and arrow! Pull the string back and let go!', 'Darts! Hit the middle for three points!');
+// Wishing Fountains: a find tells how many swirls it took; a miss; the lily pads arriving
+whole.push('You found it right away!', 'You found it after 1 swirl!', 'Not there! The fountains start over.', 'Lily pads! Count the swirls, then toss!', 'Lily pads! Gus is hiding the count. Count the swirls yourself!');
+range(2, 12).forEach(n => pieced.push('You found it after ' + n + ' swirls!'));
 // Rocket Rings: Gus the plus and Linus the minus ask; a hit says the answer, a miss says the sum
 for (let a = 0; a <= 15; a++) for (let b = 1; b <= 3; b++) {
   if (a + b <= 15) pieced.push('Gus says: ' + a + ' plus ' + b + '!', a + ' plus ' + b + ' is ' + (a + b) + '.');

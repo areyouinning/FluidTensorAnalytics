@@ -80,4 +80,5 @@ export const LINKS = [
   ['kg-rocket', 'math-scramble', 'Counting as a game'],
   ['kg-maze', 'kg-berry', 'A maze to find your way through'],
   ['kg-tower', 'kg-party', 'Counting up as you play'],
+['kg-wish', 'delayed-choice', 'Quantum chance you can play with'],
 ];

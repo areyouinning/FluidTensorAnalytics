@@ -398,6 +398,14 @@
       o += rect(196, 18, 44, 28, '#F0442E', 5) + line('M218 0V18', '#7A6150', 3, 1) + '<text x="62" y="96" font-size="52" font-weight="600" fill="#8B5CF6" font-family="sans-serif">?</text>';
       return o;
     },
+    kgwish: function () { // Wishing Fountains: one fountain grown tall, a goldfish, a coin on its way
+      var o = rect(0, 0, 320, 180, '#9ED3FF') + '<ellipse cx="160" cy="200" rx="230" ry="60" fill="#5DBB6A"/>' + '<ellipse cx="160" cy="138" rx="128" ry="32" fill="#3C8FD0" stroke="#C9C0B4" stroke-width="7"/>';
+      [[78, 128], [124, 124], [196, 124], [242, 128], [100, 148], [160, 150], [220, 148]].forEach(function (p) { o += '<ellipse cx="' + p[0] + '" cy="' + p[1] + '" rx="13" ry="5" fill="#E6F6FF"/>' + rect(p[0] - 4, p[1] - 12, 8, 12, '#BFE6FF', 4); });
+      o += rect(153, 36, 14, 92, '#BFE6FF', 7) + dot(160, 36, 13, '#E6F6FF');
+      o += '<g transform="translate(222 58) rotate(-18)"><ellipse rx="22" ry="14" fill="#FF8A1F"/><path d="M-20 0l-15-12v24z" fill="#FFB347"/>' + dot(10, -3, 3.5, '#0E1B2B') + '</g>';
+      o += '<circle cx="60" cy="52" r="13" fill="#FFC21A" stroke="#E08A00" stroke-width="3"/>' + line('M72 56Q110 40 146 66', '#FFFFFF', 3, 0.7);
+      return o;
+    },
     kghub: function () { // Kiddo's Games: nine little windows
       var o = '', cols = ['#B8E86B', '#8CC4FF', '#E2558F', '#6BCB5F', '#0D1636', '#3FB8EE', '#5B8DEF', '#FFD9B8', '#2F9BFF'];
       cols.forEach(function (c, i) { o += rect(34 + (i % 3) * 88, 12 + Math.floor(i / 3) * 54, 76, 46, c, 11); });

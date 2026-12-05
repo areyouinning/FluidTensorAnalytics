@@ -913,8 +913,31 @@ def linus():
     return o
 
 
+def goldfish():
+    """Wishing Fountains' goldfish: a round orange body nosing toward +x, a big two-lobed tail,
+    a fin on top, cream belly, eyes on both sides."""
+    O, F = srgb("#FF8A1F"), srgb("#FFB347")
+    o = [ball((0, 0, 0.42), 0.36, O, (1.25, 0.8, 0.95)), ball((0.05, 0, 0.3), 0.24, CREAM, (1.1, 0.7, 0.6))]
+    for s in (-1, 1):
+        o.append(ball((-0.62, 0, 0.42 + s * 0.16), 0.2, F, (0.7, 0.16, 1.3), rot=(s * 0.55, 0, 0)))
+        o += eye((0.3, s * 0.2, 0.5), 0.085, look=(1, s * 0.6, 0))
+        o.append(ball((0.0, s * 0.27, 0.32), 0.12, F, (1.1, 0.25, 0.7), rot=(0, 0.5, 0)))
+    o.append(ball((-0.05, 0, 0.78), 0.15, F, (1.4, 0.22, 0.9), rot=(0, -0.3, 0)))
+    o.append(ball((0.46, 0, 0.36), 0.05, PINK, wob=0))
+    return o
+
+
+def coin():
+    """a wish coin, lying flat, with a star on it"""
+    o = [cyl((0, 0, 0.04), 0.3, 0.08, GOLD, verts=28, rough=0.3)]
+    s = star_mesh(0.16, 0.04, srgb("#FFE27A"))
+    s.location = (0, 0, 0.09)
+    s.rotation_euler = (math.pi / 2, 0, 0)
+    return o + [s]
+
+
 MODELS.update({
-    "gus": gus, "linus": linus,
+    "gus": gus, "linus": linus, "goldfish": goldfish, "coin": coin,
     "pip": lambda: hedgehog(0), "bugdizzy": lambda: beetle(BLUE, True, 0), "acorn": acorn,
     "jar": jar, "drop": drop, "frog": frog, "waterballoon": water_balloon, "die": die, "basket": basket, "palm": palm,
     "firefly0": lambda: firefly(0), "firefly1": lambda: firefly(1),
@@ -945,6 +968,7 @@ PACKS = {   # one file per game, so a page fetches only its own clay
     "maze": ["firefly0", "firefly1", "jar", "drop", "moss0", "moss1", "star"] + DIGITS,
     "splash": ["critter0", "critter1", "critter2", "critter3", "frog", "waterballoon", "star", "glyph_C", "glyph_B", "glyph_F"],
     "party": ["pal0", "pal1", "pal2", "pal3", "fruit0", "fruit1", "fruit2", "fruit3", "balloon0", "balloon1", "balloon2", "balloon3", "star", "die", "basket", "palm", "gus", "linus"] + DIGITS,
+    "wish": ["goldfish", "coin", "lily", "gus", "star", "rock"] + DIGITS,
 }
 
 

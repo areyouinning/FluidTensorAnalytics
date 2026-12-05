@@ -20,7 +20,7 @@ export const KEY = C(
           C('Run and jump across floating islands.', '/kg-hop.html', 'Fly a rocket through the ring with the answer.', '/kg-rocket.html')),
         'Tap at the right moment, or take turns.',
         C('Tap at the right moment.',
-          C('Throw water balloons at floating critters.', '/kg-splash.html', 'Drop swinging blocks to stack a tall tower.', '/kg-tower.html'),
+          C('Throw water balloons at floating critters.', '/kg-splash.html', 'Drop a block, or toss a coin.', C('Drop swinging blocks to stack a tall tower.', '/kg-tower.html', 'Toss a wish coin when a fountain is tallest.', '/kg-wish.html')),
           'Roll a die, take turns and play mini-games.', '/kg-party.html'))),
     'It is a puzzle for a grown-up brain.',
     C('Chess queens are involved.',

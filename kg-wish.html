@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wishing Fountains | FluidTA</title>
+<meta name="description" content="Kiddo's Games: a goldfish hides under one fountain. Every swirl makes its fountain grow. Toss your wish coin when it is the tallest. Grover's search, for small hands.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Wishing Fountains, the rules. This is Grover's quantum search, exactly, with the pond as the
+   register. N fountains, one goldfish hidden under one of them (the marked item). A fountain's
+   height is the chance a wish coin lands in it, the square of its amplitude. They start equal.
+   Every swirl is one Grover step: the goldfish secretly flips its own fountain's amplitude
+   (the oracle, which changes no height, so it cannot be seen), then the pond mixes every
+   amplitude about the average (the diffusion), and the goldfish's fountain grows. After k swirls
+   its chance is sin^2((2k+1) theta), sin theta = 1/sqrt(N): it peaks near (pi/4) sqrt(N) swirls,
+   then shrinks again if you keep swirling. The child taps to toss the coin; where it lands is
+   drawn from the heights shown at that moment (the measurement). Into the goldfish's fountain
+   is a find; anywhere else is a miss, and the pond starts over from equal (the state collapsed).
+   Three finds win.
+   Peaks: N = 4 needs 1 swirl (a sure thing), 8 needs 2 (95%), 16 needs 3 (96%), 32 needs 4 (99.9%).
+   From level 3, lily pads cover the fountains after the first find, so he must remember how
+   many swirls it took and count them again: the real lesson of Grover's search, that you can't
+   peek, you have to know when to stop.
+   d = 0: four fountains, a slow swirl, three spare coins. d = 1: thirty-two, a quick swirl, none spare. */
+(function () {
+  var KG = window.KG, NEED = 3;
+  function make(d, seed) {
+    var rng = KG.rng(seed), N = d < 0.15 ? 4 : d < 0.4 ? 8 : d < 0.7 ? 16 : 32;
+    var th = Math.asin(1 / Math.sqrt(N)), T = KG.lerp(2.6, 0.95, Math.sqrt(d));
+    var sim = {
+      d: d, t: 0, events: [], done: false, won: false, need: NEED, N: N, th: th, T: T, mix: Math.min(0.55, 0.4 * T),
+      best: Math.max(1, Math.round(Math.PI / (4 * th) - 0.5)), cols: N === 4 ? 2 : N === 8 ? 4 : N === 16 ? 4 : 8, rows: N === 4 ? 2 : N === 8 ? 2 : 4,
+      found: 0, misses: 0, spare: Math.round(KG.lerp(3, 0, d)), lidFrom: d >= 0.22 ? 1 : 99, quiet: d >= 0.6, hist: [],
+      m: rng.int(N), k: 0, u: 9, nextAt: 1.6 * T, phase: 'swirl', phaseT: 0, coin: null, endT: -1, lastM: -1,
+      pk: function (k) { var s = Math.sin((2 * k + 1) * this.th); return s * s; },
+      /* the goldfish fountain's chance right now, as drawn: easing from the last swirl's value to this one's */
+      shown: function () { if (this.k === 0) return 1 / this.N; var a = KG.clamp(this.u / this.mix, 0, 1), e = a * a * (3 - 2 * a); return KG.lerp(this.pk(this.k - 1), this.pk(this.k), e); },
+      lid: function () { return this.found >= this.lidFrom; },
+      /* from level 7 the pads hush Gus and the voice: he counts the swirls himself */
+      hush: function () { return this.quiet && this.lid() && (this.phase === 'swirl' || this.phase === 'toss'); },
+      fresh: function (newFish) {
+        if (newFish) { this.lastM = this.m; var m = rng.int(this.N); if (m === this.lastM) m = (m + 1 + rng.int(this.N - 1)) % this.N; this.m = m; }
+        this.k = 0; this.u = 9; this.nextAt = this.t + 1.3 * this.T; this.phase = 'swirl'; this.phaseT = this.t;
+        this.events.push({ s: 'ready', lid: this.lid(), first: newFish && this.found === this.lidFrom });
+      },
+      step: function (dt, inp) {
+        if (this.done) return;
+        this.t += dt; inp = inp || {};
+        if (this.endT > 0) { if (this.t >= this.endT) this.done = true; return; }
+        if (this.phase === 'swirl') {
+          this.u += dt;
+          if (this.t >= this.nextAt) { this.k++; this.u = 0; this.nextAt += this.T; this.events.push({ s: 'swirl', k: this.k }); }
+          if (inp.tap || inp.fire || inp.jump) {
+            var p = this.shown(), hit = rng() < p, to = hit ? this.m : (this.m + 1 + rng.int(this.N - 1)) % this.N;
+            this.coin = { to: to, hit: hit, p: p, k: this.k, t0: this.t }; this.phase = 'toss'; this.phaseT = this.t; this.events.push('whoosh');
+          }
+          return;
+        }
+        var age = this.t - this.phaseT;
+        if (this.phase === 'toss' && age >= 0.85) {
+          this.phase = this.coin.hit ? 'found' : 'miss'; this.phaseT = this.t;
+          if (this.coin.hit) { this.found++; this.hist.push(this.coin.k); this.events.push({ s: 'star', k: this.found, swirls: this.coin.k }); if (this.found >= NEED) { this.won = true; this.endT = this.t + 2.2; } }
+          else { this.misses++; this.events.push({ s: 'splash', miss: true }); if (this.misses > this.spare) { this.won = false; this.endT = this.t + 1.8; } }
+          return;
+        }
+        if (this.phase === 'found' && age >= 2.2) this.fresh(true);
+        if (this.phase === 'miss' && age >= 1.7) this.fresh(false);
+      }
+    };
+    return sim;
+  }
+  /* the evaluator's child. With the fountains showing, he watches each swirl settle, and once one
+     fountain looks really tall he tosses, a reaction time later (by which time a quick pond may have
+     swirled on). A bigger child waits for taller. Under lily pads he counts the swirls and tosses
+     after the number it took last time, now and then off by one. Now and then he tosses too soon. */
+  function controller(k, rng) {
+    var plan = null, seen = -1, key = '', early = null, slip = 0, lapseEnd = -1;
+    return function (sim, t) {
+      if (sim.phase !== 'swirl' || sim.endT > 0) { plan = null; return {}; }
+      var kk = sim.found + ':' + sim.misses;
+      if (kk !== key) { key = kk; plan = null; seen = -1; early = rng() < k.mistake * 0.3 ? t + rng.range(0.3, 2 * sim.T) : null; var w0 = Math.max(1, sim.hist[sim.hist.length - 1] || 1), e = sim.lid() ? k.mistake * (sim.quiet ? 0.45 * w0 * 1.3 / sim.T : 0.9) : 0;
+        slip = rng() < e ? (rng() < 0.5 ? -1 : 1) * (rng() < 0.25 ? 2 : 1) : 0; }
+      if (early !== null && t >= early) { early = null; return { tap: {} }; }
+      if (plan !== null) { if (t >= plan) { plan = null; return { tap: {} }; } return {}; }
+      if (t < lapseEnd || sim.k === seen) return {};
+      var lid = sim.lid();
+      if (!lid && sim.u < sim.mix * 0.7) return {};
+      seen = sim.k;
+      if (rng() < k.lapseRate * 1.5) { lapseEnd = t + rng.range(k.lapse[0], k.lapse[1]); return {}; }
+      var want = Math.max(1, sim.hist[sim.hist.length - 1] + slip);
+      var go = lid ? sim.k === want || sim.k > want + 2 :sim.pk(sim.k) >= 0.72 + 0.2 * k.lead;
+      if (go) plan = t + Math.max(0.12, k.react + k.reactSd * rng.gauss() + k.timing * rng.gauss());
+      return {};
+    };
+  }
+  KG.games.wish = { make: make, controller: controller, maxT: 150 };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script src="/kg-gl.js"></script>
+<script>
+/* Wishing Fountains, the pictures. A round garden pond seen from above at a slant, the fountains
+   in a grid of stone basins. Each water column stands as tall as its chance. The secret flip
+   shows only as a ripple running across the whole pond; the mix is the columns sliding to their
+   new heights. Gus the plus stands at the edge and holds up the swirl count. */
+(function () {
+  var G = KG.games.wish, M4 = KG.M4, R = null, clay = {}, mesh = {}, cam = null, booms = [], S = 1.75, HMAX = 4.6, ripple = -9, lastK = -1, lastPhase = '';
+  function build(gl) {
+    R = KG.GL(gl); R.loadPack('/kg-art/wish').then(function (m) { clay = m; }).catch(function () {});
+    var M = R.Mesh, sky = new M();
+    sky.surf(function (u, v) { return [[(u - 0.5) * 260, v * 120 - 20, 0], [0, 0, 1]]; }, 1, 16, function (p) { var k = KG.clamp((p[1] + 20) / 120, 0, 1);
+      return [KG.lerp(1, 0.42, k), KG.lerp(0.86, 0.66, k), KG.lerp(0.72, 0.98, k)]; });
+    mesh.sky = R.upload(sky);
+    var lawn = new M(); lawn.cyl(60, 60, 1, [0.4, 0.72, 0.42], M4.trs(0, -1, 0), 40); mesh.lawn = R.upload(lawn);
+    var hill = new M(); hill.sphere(1, [0.34, 0.62, 0.42], null, 18, 9); mesh.hill = R.upload(hill);
+    var rim = new M(); rim.cyl(1, 1, 0.5, [0.78, 0.74, 0.7], null, 48); mesh.rim = R.upload(rim);
+    var pond = new M(); pond.cyl(1, 1, 0.05, [0.2, 0.55, 0.82], null, 48); mesh.pond = R.upload(pond);
+    var basin = new M(); basin.cyl(0.62, 0.52, 0.34, [0.86, 0.82, 0.76], null, 24); basin.cyl(0.5, 0.5, 0.36, [0.3, 0.66, 0.9], null, 24); mesh.basin = R.upload(basin);
+    var col = new M(); col.cyl(1, 0.8, 1, [0.62, 0.86, 1], null, 18); mesh.col = R.upload(col);
+    var ball = new M(); ball.sphere(1, [1, 1, 1], null, 12, 8); mesh.ball = R.upload(ball);
+    var pad = new M(); pad.cyl(0.6, 0.6, 0.06, [0.25, 0.68, 0.36], null, 22); mesh.pad = R.upload(pad);
+    var cl = new M(); [[0, 0, 0, 1], [0.95, -0.15, 0.2, 0.72], [-0.95, -0.2, 0, 0.68], [0.35, 0.42, -0.1, 0.7]].forEach(function (q) { cl.sphere(q[3], [1, 1, 1], M4.trs(q[0], q[1], q[2]), 12, 8); }); mesh.cloud = R.upload(cl);
+    var tree = new M(); tree.cyl(0.18, 0.14, 1.4, [0.5, 0.34, 0.2], null, 10); tree.sphere(0.9, [0.3, 0.62, 0.34], M4.trs(0, 1.9, 0), 14, 9); tree.sphere(0.6, [0.36, 0.7, 0.38], M4.trs(0.5, 1.6, 0.3), 12, 8); mesh.tree = R.upload(tree);
+  }
+  function pos(sim, i) { var c = i % sim.cols, r = Math.floor(i / sim.cols); return [(c - (sim.cols - 1) / 2) * S, (r - (sim.rows - 1) / 2) * S]; }
+  function digits(n, x, y, z, s, tint, yaw) { var str = String(n), w = 0.62 * s; for (var i = 0; i < str.length; i++) { var g = clay['glyph_' + str[i]]; if (g) R.draw(g, M4.trs(x + (i - (str.length - 1) / 2) * w, y, z, yaw || 0, s), { outline: 0.025, tint: tint }); } }
+  var ease = function (a) { a = KG.clamp(a, 0, 1); return a * a * (3 - 2 * a); };
+  /* every fountain's chance as drawn: the goldfish one and the rest, which always share what is left equally;
+     after a miss the coin's fountain holds everything for a moment (where the state collapsed), then all settle back */
+  function heights(sim) {
+    var N = sim.N, pm = sim.phase === 'swirl' || sim.phase === 'toss' || sim.phase === 'found' ? sim.shown() : 1 / N, h = [];
+    var age = sim.t - sim.phaseT;
+    for (var i = 0; i < N; i++) h.push(i === sim.m ? pm : (1 - pm) / (N - 1));
+    if (sim.phase === 'miss' && sim.coin) { var a = ease(age / 0.3), b = ease((age - 1.1) / 0.5), was = sim.coin.p;
+      for (var j = 0; j < N; j++) { var before = j === sim.m ? was : (1 - was) / (N - 1), col = j === sim.coin.to ? 1 : 0, eq = 1 / N; h[j] = KG.lerp(KG.lerp(before, col, a), eq, b); } }
+    if (sim.phase === 'found') { var f = ease((age - 1.7) / 0.5); for (var q = 0; q < N; q++) h[q] = KG.lerp(h[q], 1 / N, f); }
+    return h;
+  }
+  function draw(gl, sim, view) {
+    if (!R) build(gl);
+    var t = view.t, asp = view.w / view.h, W = sim.cols * S, D = sim.rows * S, PR = Math.hypot(W, D) / 2 + 1.1;
+    var span = Math.max(W + 2.2, (D + 3) * 1.15 * asp) / Math.min(1, asp) , dist = Math.max(8, span / 2 / Math.tan(0.45) * 1.08);
+    var want = [0, dist * 0.66, dist * 0.78], at = [0, 1.2, -0.2];
+    if (!cam || sim.t < 0.05) cam = { e: want.slice(), a: at.slice() };
+    for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.08; cam.a[i] += (at[i] - cam.a[i]) * 0.08; }
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.6, 0.78, 0.98], fog: [0.92, 0.88, 0.86], fogR: [40, 110], far: 220, light: [0.45, 0.85, 0.5] });
+    R.draw(mesh.sky, M4.trs(0, 0, -70), { unlit: true, glow: true });
+    R.draw(mesh.lawn, M4.trs(0, 0, 0), { clay: 1.5 });
+    [[-34, -48, 16], [8, -58, 22], [38, -44, 15]].forEach(function (q) { R.draw(mesh.hill, M4.trs(q[0], -q[2] * 0.7, q[1], 0, q[2] * 1.5, q[2], q[2]), { clay: 1 }); });
+    [[-22, 13, -40, 3.4], [18, 16, -46, 4], [2, 21, -52, 3.6]].forEach(function (q, k) { R.draw(mesh.cloud, M4.trs(q[0] + Math.sin(t * 0.1 + k) * 2, q[1], q[2], 0, q[3], q[3] * 0.65, q[3]), { clay: 2, tint: [1.12, 1.1, 1.12] }); });
+    [[-1, -1], [1, -1], [-1.2, 0.3], [1.25, 0.2]].forEach(function (q, k) { R.draw(mesh.tree, M4.trs(q[0] * (PR + 2.4), 0, q[1] * (PR * 0.6 + 1.5) - 1, k, 1.2), { clay: 2, outline: 0.03 }); });
+    /* the pond: a stone rim, the water, rocks around */
+    R.draw(mesh.rim, M4.trs(0, -0.3, 0, 0, PR + 0.35, 1, PR * 0.62 + 0.35 + D * 0.25), { clay: 3, outline: 0.03 });
+    R.draw(mesh.pond, M4.trs(0, 0.2, 0, 0, PR, 1, PR * 0.62 + D * 0.25), { clay: 0.6, tint: [1, 1.05, 1.1] });
+    if (clay.rock) for (var r = 0; r < 10; r++) { var a = r / 10 * Math.PI * 2 + 0.3; R.draw(clay.rock, M4.trs(Math.cos(a) * (PR + 0.5), 0.1, Math.sin(a) * (PR * 0.62 + D * 0.25 + 0.5), a * 3, 0.55), { outline: 0.03 }); }
+    /* the secret flip: a ripple ring running out across the whole pond at each swirl, the same over every fountain */
+    if (sim.k !== lastK) { if (sim.k > lastK && sim.k > 0) ripple = t; lastK = sim.k; }
+    var ra = t - ripple; if (ra < 0.9) for (var q = 0; q < 40; q++) { var an = q / 40 * Math.PI * 2, rr = ra / 0.9 * PR * 1.1; R.draw(mesh.ball, M4.trs(Math.cos(an) * rr, 0.3, Math.sin(an) * rr * 0.75, 0, 0.07), { unlit: true, tint: [0.85, 0.95, 1], alpha: 1 - ra / 0.9 }); }
+    /* the fountains */
+    var H = heights(sim), lid = sim.lid() && (sim.phase === 'swirl' || sim.phase === 'toss'), reveal = sim.phase === 'found' || sim.phase === 'miss';
+    var swirlAge = sim.phase === 'swirl' ? sim.u : 9;
+    for (var f = 0; f < sim.N; f++) {
+      var P = pos(sim, f), x = P[0], z = P[1], h = 0.12 + HMAX * H[f], wob = swirlAge < sim.mix ? Math.sin(swirlAge / sim.mix * Math.PI) * 0.06 : 0;
+      R.draw(mesh.basin, M4.trs(x, 0.15, z), { clay: 4, outline: 0.03 });
+      if (!lid) {
+        var rad = 0.16 + 0.05 * Math.min(1, H[f] * 3);
+        R.draw(mesh.col, M4.trs(x, 0.45, z, t * 2 + f, rad, h + wob, rad), { tint: [1, 1, 1], alpha: 0.82, clay: 0.8 });
+        R.draw(mesh.ball, M4.trs(x, 0.45 + h + wob, z, 0, rad * 1.7, rad * 1.1, rad * 1.7), { tint: [0.85, 0.95, 1], alpha: 0.9 });
+        /* a few drops spilling off the top, more from a taller one */
+        var nd = 2 + Math.round(H[f] * 6);
+        for (var dd = 0; dd < nd; dd++) { var ph = ((t * 0.9 + dd / nd + f * 0.37) % 1), dir = dd / nd * Math.PI * 2 + f, sp = 0.3 + 0.25 * Math.min(1, h / 2);
+          var dx = Math.cos(dir) * sp * ph * 1.4, dz = Math.sin(dir) * sp * ph * 1.4, dy = 0.45 + h + wob + 0.25 * ph - (h + 0.3) * ph * ph;
+          if (dy > 0.4) R.draw(mesh.ball, M4.trs(x + dx, dy, z + dz, 0, 0.05), { tint: [0.8, 0.93, 1], unlit: true, alpha: 0.85 }); }
+      } else {
+        /* a lily pad over the basin, bobbing as each swirl passes under it */
+        var bob = swirlAge < 0.5 ? Math.sin(swirlAge / 0.5 * Math.PI) * 0.12 : 0;
+        R.draw(clay.lily || mesh.pad, M4.trs(x, 0.52 + bob, z, f * 1.7 + Math.sin(t * 0.6 + f) * 0.05, clay.lily ? 0.92 : 1), { outline: 0.03 });
+      }
+    }
+    /* the coin: from the front edge of the pond in an arc to its fountain, spinning */
+    if (sim.coin && (sim.phase === 'toss' || sim.t - sim.phaseT < 0.4 && sim.phase !== 'swirl')) {
+      var ca = sim.phase === 'toss' ? (sim.t - sim.phaseT) / 0.85 : 1, Pt = pos(sim, sim.coin.to), sx = 0, sz = PR * 0.62 + D * 0.25 + 2, hTop = 2.6;
+      var cx = KG.lerp(sx, Pt[0], ca), cz = KG.lerp(sz, Pt[1], ca), cy = KG.lerp(1, 0.6, ca) + 4 * ca * (1 - ca) * hTop;
+      if (ca < 1) R.draw(clay.coin || mesh.ball, M4.mul(M4.trs(cx, cy, cz, 0, clay.coin ? 1.3 : 0.25), M4.rotX(t * 12)), { outline: 0.03 });
+    }
+    /* a splash where it landed; the goldfish leaping out of a find */
+    if ((sim.phase === 'found' || sim.phase === 'miss') && sim.coin) {
+      var age = sim.t - sim.phaseT, Q = pos(sim, sim.coin.to);
+      if (age < 0.05 && lastPhase !== sim.phase) for (var b = 0; b < 18; b++) { var a2 = b / 18 * Math.PI * 2; booms.push({ x: Q[0], y: 0.6, z: Q[1], vx: Math.cos(a2) * 2.2, vy: 3 + (b % 3), vz: Math.sin(a2) * 2.2, a: 1, c: sim.coin.hit ? [1, 0.75, 0.2] : [0.7, 0.88, 1] }); }
+      if (sim.phase === 'found') {
+        var la = KG.clamp(age / 1.4, 0, 1), fy = 0.6 + Math.sin(la * Math.PI) * 2.4, fx = Q[0] + (la - 0.5) * 1.6;
+        var pitch = -(la - 0.5) * 2.4;
+        if (la < 1) R.draw(clay.goldfish || mesh.ball, M4.mul(M4.trs(fx, fy, Q[1] + 0.2, 0, clay.goldfish ? 0.95 : 0.3), M4.rotZ(pitch)), { outline: 0.03 });
+        else R.draw(clay.goldfish || mesh.ball, M4.mul(M4.trs(Q[0], 0.62 + Math.sin(t * 6) * 0.05, Q[1] + 0.15, -0.5 + Math.sin(t * 3) * 0.3, clay.goldfish ? 1.1 : 0.3), M4.rotZ(0.1)), { outline: 0.03 });
+        if (la >= 1) R.gem(M4.trs(Q[0], 1.4 + HMAX * 0.25 + Math.sin(t * 2) * 0.15, Q[1], t, 0.45), R.gemU(t, 0));
+      }
+    }
+    lastPhase = sim.phase;
+    /* the goldfish's past finds: little fish swimming in the front of the pond, one per find */
+    for (var g = 0; g < sim.found - (sim.phase === 'found' ? 1 : 0); g++) { var ga = t * 0.6 + g * 2.1; R.draw(clay.goldfish || mesh.ball, M4.trs(-W / 2 + g * 1.2 + Math.sin(ga) * 0.3, 0.2, D / 2 + 1.1, Math.PI + Math.cos(ga) * 0.4, clay.goldfish ? 0.7 : 0.2), { outline: 0.025 }); }
+    booms = booms.filter(function (b) { b.a -= 0.025; b.x += b.vx / 60; b.y += b.vy / 60; b.z += b.vz / 60; b.vy -= 9 / 60; return b.a > 0 && b.y > 0.2; });
+    booms.forEach(function (b) { R.draw(mesh.ball, M4.trs(b.x, b.y, b.z, 0, 0.09 + 0.05 * b.a), { tint: b.c, unlit: true }); });
+    /* Gus the plus at the pond's front corner, holding up the swirl count; he hops at each swirl */
+    var PZ = PR * 0.62 + D * 0.25, gx = -PR * 0.72, gz = -PZ * 0.78, hop = swirlAge < 0.35 ? Math.sin(swirlAge / 0.35 * Math.PI) * 0.35 : 0;
+    if (clay.gus) R.draw(clay.gus, M4.trs(gx, 0.1 + hop, gz, 0.35 + Math.sin(t * 1.3) * 0.12, 1.3), { outline: 0.03 });
+    if (!sim.hush()) digits(sim.k, gx, 2.9 + hop, gz, 1.25, sim.k === 0 ? [0.85, 0.85, 0.9] : [1.05, 0.9, 0.35], 0);
+    /* 2D: swirl dots under the count, one per swirl since the pond last settled */
+    var c = view.ink; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    var u = Math.round(22 * view.dpr * Math.min(1.1, view.w / 600 + 0.4)), y0 = c.canvas.height - u * 1.5, show = Math.min(sim.k, 12);
+    if (sim.endT < 0 && !sim.idle && !sim.hush()) {
+      c.fillStyle = 'rgba(255,248,236,.88)'; c.beginPath(); c.roundRect(u * 0.6, y0 - u * 0.8, u * (1.2 + Math.max(1, show) * 1.1) + u * 0.4, u * 1.6, u * 0.8); c.fill();
+      for (var s = 0; s < Math.max(1, show); s++) { var on = s < show; c.beginPath(); c.arc(u * 1.4 + s * u * 1.1, y0, u * 0.36, 0, Math.PI * 2); c.fillStyle = on ? '#2F7BFF' : 'rgba(47,123,255,.2)'; c.fill();
+        if (on) { c.strokeStyle = '#fff'; c.lineWidth = u * 0.09; c.beginPath(); c.arc(u * 1.4 + s * u * 1.1, y0, u * 0.18, 0.3, Math.PI * 1.6); c.stroke(); } }
+    }
+    /* the wish coin waiting at the bottom: tap anywhere to toss it */
+    if (sim.phase === 'swirl' && sim.endT < 0 && !sim.idle) { var pr = 1 + 0.07 * Math.sin(t * 5), cr = u * 1.25 * pr, ccx = c.canvas.width / 2, ccy = c.canvas.height - u * 2;
+      c.fillStyle = '#FFC21A'; c.strokeStyle = '#E08A00'; c.lineWidth = u * 0.2; c.beginPath(); c.arc(ccx, ccy, cr, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#FFE27A'; c.beginPath(); for (var st = 0; st < 10; st++) { var sa = st / 10 * Math.PI * 2 - Math.PI / 2, sr = st % 2 ? cr * 0.26 : cr * 0.6; c[st ? 'lineTo' : 'moveTo'](ccx + Math.cos(sa) * sr, ccy + Math.sin(sa) * sr); } c.closePath(); c.fill(); }
+  }
+  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#9ED3FF"/><ellipse cx="130" cy="118" rx="118" ry="30" fill="#3C8FD0" stroke="#C9C0B4" stroke-width="7"/>' +
+    '<rect x="56" y="92" width="10" height="20" rx="5" fill="#BFE6FF"/><rect x="96" y="90" width="10" height="22" rx="5" fill="#BFE6FF"/><rect x="152" y="91" width="10" height="21" rx="5" fill="#BFE6FF"/>' +
+    '<rect x="194" y="34" width="14" height="80" rx="7" fill="#BFE6FF"/><circle cx="201" cy="34" r="12" fill="#E6F6FF"/>' +
+    '<g transform="translate(118 46) rotate(-20)"><ellipse rx="20" ry="13" fill="#FF8A1F"/><path d="M-18 0l-14-11v22z" fill="#FFB347"/><circle cx="9" cy="-3" r="3.5" fill="#0E1B2B"/></g>' +
+    '<circle cx="34" cy="40" r="11" fill="#FFC21A" stroke="#E08A00" stroke-width="3"/></svg>';
+  KG.boot({
+    id: 'wish', title: 'Wishing Fountains', bg: '#9ED3FF', controls: 'tap', webgl: true, overlay: true, art: art,
+    how: 'A goldfish hides under one fountain. Every swirl makes its fountain grow. Tap to toss your coin when one is the tallest!',
+    say: 'A goldfish is hiding under one fountain. Every swirl makes its fountain grow taller. Tap to toss your wish coin when one fountain is the tallest! Find three goldfish.',
+    make: G.make, draw: draw,
+    hud: function (sim) { return [{ svg: '<svg viewBox="0 0 24 24"><ellipse cx="13" cy="12" rx="7" ry="5" fill="#FF8A1F"/><path d="M6 12 2 8v8z" fill="#FFB347"/><circle cx="16" cy="11" r="1.3" fill="#0E1B2B"/></svg>', text: sim.found + ' / ' + sim.need },
+      { svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#FFC21A" stroke="#E08A00" stroke-width="2"/></svg>', text: Math.max(0, sim.spare - sim.misses + 1) }]; },
+    endNote: function (sim, won) { return sim.hist.length ? 'Swirls before each find: ' + sim.hist.join(', ') + '. With ' + sim.N + ' fountains, ' + sim.best + (sim.best === 1 ? ' swirl is' : ' swirls are') + ' just right.' : ''; },
+    onEvent: function (ev, sim) {
+      if (ev === 'whoosh') return KG.play('whoosh');
+      if (ev.s === 'swirl') { KG.play('pop'); if (!sim.hush()) KG.say(String(ev.k)); return; }
+      if (ev.s === 'star') { KG.play('star'); KG.say(ev.swirls === 0 ? 'You found it right away!' : 'You found it after ' + ev.swirls + (ev.swirls === 1 ? ' swirl!' : ' swirls!')); return; }
+      if (ev.s === 'splash') { KG.play('splash'); KG.say('Not there! The fountains start over.'); return; }
+      if (ev.s === 'ready' && ev.first) KG.say(sim.quiet ? 'Lily pads! Gus is hiding the count. Count the swirls yourself!' : 'Lily pads! Count the swirls, then toss!');
+    }
+  });
+})();
+</script>
+</body>
+</html>
