@@ -217,6 +217,7 @@
     '<ellipse cx="62" cy="134" rx="30" ry="20" fill="#2FA35B"/><circle cx="50" cy="116" r="9" fill="#fff"/><circle cx="74" cy="116" r="9" fill="#fff"/><circle cx="50" cy="117" r="4.5" fill="#0E1B2B"/><circle cx="74" cy="117" r="4.5" fill="#0E1B2B"/></svg>';
   KG.boot({
     id: 'splash', title: 'Splash Shot', bg: '#3A2C8C', controls: 'tap', webgl: true, overlay: true, art: art,
+    intro: function () { return { pts: [[-10, -1, -4], [10, 8, 2]], sweep: 0.9, el: 0.28 }; },   /* the lake is built to be seen from the front: swing in from the side */
     how: 'Splash the balloon critters! Tap to throw; at higher levels you pull back a slingshot, then draw a bow, and at the top you throw darts.',
     make: function (d, seed) { var s = G.make(d, seed); game = s; SAID = null; return s; }, draw: draw,
     toSim: function (px, py, view) { if (!R || !R.pv) return { x: -999, y: -999 }; var q = R.onPlaneZ(px / view.w, py / view.h, 0); return { x: q[0] * 50 + 500, y: 480 - q[1] * 50 }; },

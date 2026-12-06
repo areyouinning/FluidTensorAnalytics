@@ -255,6 +255,7 @@
     }
 
     canvas.addEventListener('pointerdown', function (e) {
+      if (introRun && e.button !== 2) { audio(); endIntro(); return; }   /* a tap during the flyover skips it, and is not a move */
       if (!running || gest) return; audio();
       var r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
       input.st.tap = cfg.toSim ? cfg.toSim(px, py, view, sim) : { x: px, y: py };
@@ -298,10 +299,70 @@
 
     function start() {
       seed = (seed * 1103515245 + 12345) >>> 0;
-      sim = cfg.make(dial.d, seed); view.t = 0; input.clear(); running = true; over.hidden = true; lastHud = '';
+      sim = cfg.make(dial.d, seed); view.t = 0; input.clear(); over.hidden = true; lastHud = '';
       if (cfg.onStart) cfg.onStart(sim, ctx, view);
-      if (cfg.startSay) KG.say(cfg.startSay);
+      if (!introSeen && cfg.webgl && cfg.intro !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches) beginIntro();
+      else goLive();
     }
+    function goLive() { running = true; input.clear(); if (cfg.startSay) KG.say(cfg.startSay); }
+
+    /* ---------- the opening flyover: before the first round of a visit, the camera sweeps over the
+       whole layout, then glides down into the game's own view. Tap anywhere, or the skip button, to
+       go straight in. cfg.intro(sim) may return { pts: [[x,y,z], ...], along: bool }, the places
+       worth seeing; 'along' flies a long course from its far end back to the start instead of
+       circling it. Without pts the flyover circles the game's own view from further out. ---------- */
+    var introSeen = false, introRun = null, skipBtn = null;
+    function ease(x) { x = KG.clamp(x, 0, 1); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+    function lerp3(a, b, w) { return [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w]; }
+    function layoutOf(o) {
+      var lay = null; try { lay = cfg.intro ? cfg.intro(sim) : null; } catch (e) { lay = null; }
+      var pts = lay && lay.pts && lay.pts.length ? lay.pts : null, fixed = !!pts;
+      if (!pts) { var d0 = Math.hypot(o.eye[0] - o.at[0], o.eye[1] - o.at[1], o.eye[2] - o.at[2]) * 0.5; pts = [[o.at[0] - d0, o.at[1], o.at[2] - d0], [o.at[0] + d0, o.at[1], o.at[2] + d0]]; }
+      var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      pts.forEach(function (p) { for (var i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); } });
+      return { fixed: fixed, along: !!(lay && lay.along), pts: pts, sweep: lay && lay.sweep != null ? lay.sweep : 1.4 * Math.PI, el: lay && lay.el != null ? lay.el : 1.05,
+        back: lay && lay.back, lift: lay && lay.lift, C: lerp3(lo, hi, 0.5), h: Math.max(2, 0.5 * Math.hypot(hi[0] - lo[0], (hi[1] - lo[1]) * 0.5, hi[2] - lo[2])) };
+    }
+    function beginIntro() {
+      var L = null, SPLIT = 0.72;
+      introRun = { t: 0, D: cfg.introTime || 6.5 };
+      KG.intro = { pose: function (o) {
+        if (!introRun) return o;
+        if (!L || !L.fixed) L = layoutOf(o);   /* keep asking until the game's world has loaded */
+        var u = introRun.t / introRun.D, v = ease(u / SPLIT), w = ease((u - SPLIT) / (1 - SPLIT)), E, A;
+        var asp = o.w / o.h, fov = o.fov || 1, fit = L.h / (Math.sin(fov / 2) * Math.min(1, asp)) * 1.05;
+        if (L.along) {   /* from the far end back to the start, facing the way the game goes */
+          var fx = o.at[0] - o.eye[0], fz = o.at[2] - o.eye[2], fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+          var far = 0; L.pts.forEach(function (p) { far = Math.max(far, (p[0] - o.at[0]) * fx + (p[2] - o.at[2]) * fz); });
+          var p1 = [o.at[0] + fx * far, L.C[1], o.at[2] + fz * far], span = Math.max(10, far);
+          var bk = L.back != null ? L.back : span * 0.3 + 6, lf = L.lift != null ? L.lift : span * 0.22 + 5;
+          A = lerp3(p1, o.at, v); E = [A[0] - fx * bk, A[1] + lf, A[2] - fz * bk];
+        } else {   /* circle the whole layout, coming round to the side the game looks from */
+          var th = Math.atan2(o.eye[0] - L.C[0], o.eye[2] - L.C[2]) - L.sweep * (1 - v), el = L.el - (L.el - Math.min(L.el, 0.65)) * v, R = Math.max(fit, 6);
+          A = L.C; E = [L.C[0] + Math.sin(th) * Math.cos(el) * R, L.C[1] + Math.sin(el) * R, L.C[2] + Math.cos(th) * Math.cos(el) * R];
+        }
+        var q = {}; for (var k in o) q[k] = o[k];
+        q.eye = lerp3(E, o.eye, w); q.at = lerp3(A, o.at, w);
+        var dist = Math.hypot(q.eye[0] - q.at[0], q.eye[1] - q.at[1], q.eye[2] - q.at[2]), f0 = o.fogR || [40, 160];
+        var want = [Math.max(f0[0], dist + L.h), Math.max(f0[1], dist * 1.6 + L.h * 2.5)];   /* see the whole thing from up high */
+        q.fogR = [want[0] + (f0[0] - want[0]) * w, want[1] + (f0[1] - want[1]) * w];
+        q.far = Math.max(o.far || 400, (dist + L.h * 2) * 1.6);
+        return q;
+      } };
+      if (!skipBtn) {
+        skipBtn = document.createElement('button'); skipBtn.className = 'kg-skip'; skipBtn.setAttribute('aria-label', 'Skip the flyover');
+        skipBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 5v14l8-7zM12 5v14l8-7z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+        skipBtn.onclick = function () { audio(); endIntro(); };
+        stage.appendChild(skipBtn);
+      }
+      skipBtn.hidden = false; setTimeout(function () { if (introRun) skipBtn.focus(); }, 50);
+    }
+    function endIntro() {
+      if (!introRun) return;
+      introRun = null; KG.intro = null; introSeen = true; if (skipBtn) skipBtn.hidden = true;
+      goLive();
+    }
+    addEventListener('keydown', function (e) { if (introRun && (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); endIntro(); } });
     function finish() {
       running = false; var before = dial.d;
       KG.updateDial(dial, sim.won); saveDial(cfg.id, dial);
@@ -312,7 +373,8 @@
     document.addEventListener('visibilitychange', function () { paused = document.hidden; last = performance.now(); });
     function frame(now) {
       var dt = Math.min(0.1, (now - last) / 1000); last = now; viewTick(dt);
-      if (running && !paused) {
+      if (introRun && !paused) { introRun.t += dt; view.t += dt; if (introRun.t >= introRun.D) endIntro(); }
+      else if (running && !paused) {
         acc += dt;
         while (acc >= KG.DT) {
           sim.step(KG.DT, input.read()); acc -= KG.DT;
@@ -330,7 +392,7 @@
     if (cfg.onStart) cfg.onStart(sim, ctx, view);
     startCard(); drawHud();
     requestAnimationFrame(frame);
-    window.GAME = { cfg: cfg, get sim() { return sim; }, dial: dial, start: start, input: input, view: vw };
+    window.GAME = { cfg: cfg, get sim() { return sim; }, dial: dial, start: start, input: input, view: vw, get intro() { return introRun; }, skip: endIntro };
   };
 })();
 

@@ -446,6 +446,7 @@
   var game = null;
   KG.boot({
     id: 'party', title: 'Party Island', bg: '#1D7FD1', controls: 'tap', webgl: true, view: 'glance', overlay: true, art: art,
+    intro: function () { return SPW ? { pts: SPW } : null; },   /* the whole hop path, once the ground has loaded */
     how: 'Roll the die and take giant hops across the real Clear Creek mountains, from Golden to Georgetown and back. Win the mini-games. Most stars wins!',
     make: function (d, seed) { var s = G.make(d, seed); lastPhase = null; game = s; return s; },
     draw: function (gl, sim, view) {

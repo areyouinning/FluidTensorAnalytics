@@ -84,5 +84,13 @@ body { font-family: var(--font); color: var(--kg-ink); display: flex; flex-direc
 .kg-cambtn.moved::after { content: ''; position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--kg-orange); }
 .kg-tray { display: grid; grid-template-columns: repeat(4, 52px); gap: 8px; }
 .kg-tray[hidden] { display: none; }
+/* the opening flyover's skip button: bottom middle, clear of the touch pads */
+.kg-skip { position: absolute; z-index: 5; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); appearance: none; border: 0; cursor: pointer;
+  width: 84px; height: 84px; border-radius: 50%; background: var(--kg-gold); color: var(--kg-ink); display: grid; place-items: center; padding: 0;
+  box-shadow: var(--kg-shadow), inset 0 -5px 0 rgba(0, 0, 0, .12), inset 0 3px 0 rgba(255, 255, 255, .45); animation: kg-breathe 1.6s ease-in-out infinite; }
+.kg-skip svg { width: 44px; height: 44px; }
+.kg-skip[hidden] { display: none; }
+.kg-skip:focus-visible { outline: 4px solid var(--kg-blue); outline-offset: 4px; }
+@keyframes kg-breathe { 50% { transform: translateX(-50%) scale(1.08); } }
 .kg-confetti { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .kg-card { animation: none; } .kg-card .lvlrow i.new { animation: none; outline: 3px solid var(--kg-orange); } }
+@media (prefers-reduced-motion: reduce) { .kg-card, .kg-skip { animation: none; } .kg-card .lvlrow i.new { animation: none; outline: 3px solid var(--kg-orange); } }

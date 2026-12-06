@@ -383,6 +383,7 @@
   var POWERSAY = { berry: 'A sun berry! You got big!', feather: 'Feathers! Press jump again in the air!', shine: 'Rainbow shine! Nothing can stop you!', heart: 'An extra heart!' };
   KG.boot({
     id: 'hop', title: 'Sky Hop', bg: '#8CC4FF', controls: 'stick', webgl: true, overlay: true, art: art,
+    intro: function (sim) { return { pts: sim.plats.map(function (q) { return [q.x, q.y, q.z]; }), along: true }; },   /* the flyover runs from the rainbow back to Pom */
     how: 'Hop Pom from land to land to reach the rainbow. Jump on beetles, bees and grumpy puffs, but never on a spiky roller! Grab the bubbles for power-ups, and look for the golden cloud.',
     say: 'Hop across the islands to reach the rainbow! Jump on the critters to bop them, but not the spiky ones. Grab the bubbles, and look for the golden cloud!',
     make: function (d, seed) { var s = G.make(d, seed); G.live = s; /* a handle for checking in the browser console */ return s; }, draw: draw,

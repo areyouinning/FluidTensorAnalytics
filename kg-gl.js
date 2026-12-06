@@ -171,7 +171,7 @@
         gl.bindVertexArray(null); return { vao: vao, n: m.p.length / 3 };
       },
       frame: function (o) { /* o: {w,h,eye,at,fov,sky,fog,fogR,light,pov} */
-        o = adjust(o);
+        o = adjust(o); if (KG.intro) o = KG.intro.pose(o);   /* the opening flyover, ending on the game's own view */
         gl.viewport(0, 0, o.w, o.h); var s = o.sky || [0.55, 0.8, 1];
         gl.clearColor(s[0], s[1], s[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.useProgram(prog);

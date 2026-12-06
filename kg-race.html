@@ -331,6 +331,7 @@
     '<path d="M200 30l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#FFC21A"/></svg>';
   KG.boot({
     id: 'race', title: 'Puddle Racers', bg: '#8CCBFF', controls: 'steer', webgl: true, overlay: true, art: art,
+    intro: function (sim) { return { pts: sim.PTS.map(function (p) { return [p[0], 0, p[1]]; }) }; },   /* round the whole course */
     how: 'Steer left and right. Drive over the orange arrows to zoom, and through the rainbow boxes for an item. Tap to use it! Come first after two laps.',
     make: G.make, draw: draw,
     hud: function (sim) { var lap = Math.min(sim.laps, Math.max(1, Math.floor(sim.me.prog / sim.LEN) + 1));

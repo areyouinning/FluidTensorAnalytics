@@ -235,6 +235,7 @@
 
   KG.boot({
     id: 'maze', title: 'Firefly Maze', bg: '#0D1636', controls: 'dpad', webgl: true, view: 'glance', overlay: true, art: art,
+    intro: function (sim) { var a = W(sim, 0), b = W(sim, sim.n * sim.n - 1); return { pts: [[a[0] - 1, 0, a[1] - 1], [b[0] + 1, 1.2, b[1] + 1]] }; },   /* the whole floor from above */
     how: 'You are Glim the firefly! Up flies forward, left and right turn, down turns around. Find the glowing jar before the lantern runs out. Golden updrafts carry you up to the next floor.',
     make: G.make, draw: draw,
     hud: function (sim) { return [{ icon: 'clock', text: Math.ceil(sim.lamp) }]; },
