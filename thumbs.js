@@ -378,7 +378,7 @@
       [[130, 50], [190, 128], [290, 40]].forEach(function (p) { o += dot(p[0], p[1], 2.5, '#FFF08C', .8); });
       return o;
     },
-    kgparty: function () { // Party Island: a die on an island ringed with spaces
+    kgparty: function () { // Party Mountain: a die on an island ringed with spaces
       var o = rect(0, 0, 320, 180, '#3FB8EE') + '<ellipse cx="160" cy="96" rx="142" ry="70" fill="#F6DFA4"/><ellipse cx="160" cy="94" rx="84" ry="38" fill="#5BC96B"/>';
       for (var i = 0; i < 12; i++) { var a = i / 12 * 6.283; o += '<ellipse cx="' + (160 + Math.cos(a) * 118).toFixed(0) + '" cy="' + (96 + Math.sin(a) * 56).toFixed(0) + '" rx="12" ry="7" fill="' + ['#2F7BFF', '#FFC21A', '#2F7BFF', '#F0442E', '#2F7BFF', '#8B5CF6'][i % 6] + '"/>'; }
       o += rect(134, 66, 52, 52, '#fff', 12) + dot(147, 79, 5, '#F0442E') + dot(160, 92, 5, '#F0442E') + dot(173, 105, 5, '#F0442E');

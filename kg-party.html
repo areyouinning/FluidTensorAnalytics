@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Party Island | FluidTA</title>
-<meta name="description" content="Kiddo's Games: roll the die around Party Island with three critter friends, play quick mini-games, and collect the most stars.">
+<title>Party Mountain | FluidTA</title>
+<meta name="description" content="Kiddo's Games: roll the die around Party Mountain with three critter friends, play quick mini-games, and collect the most stars.">
 <link rel="stylesheet" href="/kg-kit.css">
 <script src="/fta.js" data-guest="kids" defer></script>
 </head>
 <body>
 <script src="/kg-core.js"></script>
 <script id="core">
-/* Party Island, the rules. Four players: you and three critters. Three rounds; in each, everyone
+/* Party Mountain, the rules. Four players: you and three critters. Three rounds; in each, everyone
    rolls and moves, then all four play one ten-second mini-game. Stars come from gold spaces
    (+1), red spaces (-1), and mini-game places (3, 2, 1, 0). Most stars wins; a tie goes to you.
    The die is fair for everyone. d sets how good the critters are at mini-games, and how quick
@@ -180,7 +180,7 @@
 <script src="/kg-kit.js"></script>
 <script src="/kg-gl.js"></script>
 <script>
-/* Party Island, the pictures */
+/* Party Mountain, the pictures */
 (function () {
   var G = KG.games.party, TAU = Math.PI * 2, L = { s: 1, ox: 0, oy: 0 }, FRONT = KG.atlas('front');
   var COL = [['#FFC21A', '#D48A00'], ['#FF7A1A', '#B44A00'], ['#F2F2F2', '#B9B9C8'], ['#A0673E', '#6B3E1F']];
@@ -290,12 +290,81 @@
       N[c] = [-dxh / l, 1 / l, -dzh / l]; }
     for (j = 0; j < h - 1; j++) for (i = 0; i < w - 1; i++) { var A = j * w + i, B = A + w, C = A + 1, D = B + 1;
       M.tri(P[A], P[B], P[C], [col[A], col[B], col[C]], N[A], N[B], N[C]); M.tri(P[C], P[B], P[D], [col[C], col[B], col[D]], N[C], N[B], N[D]); }
-    mesh.ground = R.upload(M);
+    mesh.ground = R.upload(M); GR.N = N;
+    if (sat && !mesh.forest) plantForest(sat);
     if (!mesh.plain) { var lo = 1e9; for (c = 0; c < n; c++) lo = Math.min(lo, Yc(c)); var pl = new R.Mesh(); pl.box(600, 0.2, 600, [0.62, 0.66, 0.5], M4.trs(0, lo - 0.25, 0)); mesh.plain = R.upload(pl); }
     /* a small shaded map of the same ground, for the corner */
     var cvm = document.createElement('canvas'); cvm.width = w; cvm.height = h; var xm = cvm.getContext('2d'), im = xm.createImageData(w, h);
     for (c = 0; c < n; c++) { var sh = KG.clamp(0.75 + (N[c][0] * -0.5 + N[c][2] * -0.6) * 1.4, 0.35, 1.25); for (var ch = 0; ch < 3; ch++) im.data[c * 4 + ch] = Math.min(255, col[c][ch] * sh * 255); im.data[c * 4 + 3] = 255; }
     xm.putImageData(im, 0, 0); mapImg = cvm;
+  }
+  /* ---------- the forest and the boulders.
+     A conifer here is one tier of branches and everything a single Lie flow does to it. Take the
+     generator X = omega J + sigma D (J turns about the trunk, D scales toward the tip, sigma < 0) and
+     its flow exp(tX), a spiral similarity fixing the tip. Tier k is exp(kX) applied to tier 0: each
+     one a fixed fraction smaller and higher, turned by the golden angle so no two line up. The tree
+     is self-similar by construction, and the same few numbers grow every one of them; only the size,
+     the generator's two coefficients and the green vary. They stand where the ground is forested
+     (the satellite photo is green and the height is between about 1,950 and 3,450 m), off the creeks
+     and clear of the spaces, a few times taller than life so a giant can see them.
+     Above the trees, boulders: a sphere pushed in and out by fractal noise (five octaves, each half
+     as strong and twice as fine), so each is a different lumpy rock. ---------- */
+  function hash3(x, y, z) { var s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
+  function vnoise(x, y, z) { var i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = x - i, v = y - j, w = z - k; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+    function L(a, b, t) { return a + (b - a) * t; }
+    return L(L(L(hash3(i, j, k), hash3(i + 1, j, k), u), L(hash3(i, j + 1, k), hash3(i + 1, j + 1, k), u), v), L(L(hash3(i, j, k + 1), hash3(i + 1, j, k + 1), u), L(hash3(i, j + 1, k + 1), hash3(i + 1, j + 1, k + 1), u), v), w); }
+  function fbm3(x, y, z) { var s = 0, a = 0.5; for (var o = 0; o < 5; o++) { s += a * vnoise(x, y, z); x *= 2.03; y *= 2.03; z *= 2.03; a *= 0.5; } return s; }
+  function plantForest(sat) {
+    var w = GR.w, h = GR.h, rng = KG.rng(20261205), F = new R.Mesh(), B = new R.Mesh(), trees = 0, rocks = 0, GOLD = Math.PI * (3 - Math.sqrt(5));
+    function clear(x, z, r) { for (var s = 0; s < SPW.length; s++) { var dx = SPW[s][0] - x, dz = SPW[s][2] - z; if (dx * dx + dz * dz < r * r) return false; } return true; }
+    /* one tier: a five-sided cone, apex up, lit as a cone; its underside is never seen */
+    function tier(cx, cy, cz, r, ht, rot, col, tip) {
+      for (var k = 0; k < 5; k++) { var a = rot + k / 5 * 2 * Math.PI, b = rot + (k + 1) / 5 * 2 * Math.PI, m = (a + b) / 2, sl = r / ht;
+        var nA = [Math.cos(a), sl, Math.sin(a)], nB = [Math.cos(b), sl, Math.sin(b)], nM = [Math.cos(m), sl, Math.sin(m)];
+        F.tri([cx, cy + ht, cz], [cx + Math.cos(b) * r, cy, cz + Math.sin(b) * r], [cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r], [tip, col, col], nM, nB, nA); }
+    }
+    function tree(x, y, z, H, col) {
+      var sigma = -0.36 - rng() * 0.12, omega = GOLD + (rng() - 0.5) * 0.3, r0 = H * (0.36 + rng() * 0.08), h0 = H * 0.42, base = H * 0.16, apex = y + H;
+      var trunk = [0.38, 0.26, 0.17]; for (var k = 0; k < 3; k++) { var a = k / 3 * 2 * Math.PI, b = (k + 1) / 3 * 2 * Math.PI, rr = H * 0.035;
+        F.tri([x + Math.cos(a) * rr, y + base + 0.01, z + Math.sin(a) * rr], [x + Math.cos(b) * rr, y + base + 0.01, z + Math.sin(b) * rr], [x + Math.cos(b) * rr, y - 0.03, z + Math.sin(b) * rr], trunk);
+        F.tri([x + Math.cos(a) * rr, y + base + 0.01, z + Math.sin(a) * rr], [x + Math.cos(b) * rr, y - 0.03, z + Math.sin(b) * rr], [x + Math.cos(a) * rr, y - 0.03, z + Math.sin(a) * rr], trunk); }
+      var tip = [Math.min(1, col[0] * 1.5 + 0.05), Math.min(1, col[1] * 1.35 + 0.05), Math.min(1, col[2] * 1.3)];
+      for (var t = 0; t < 4; t++) {   /* exp(tX) applied to tier 0: scale e^(sigma t) toward the apex, turn omega t */
+        var s = Math.exp(sigma * t * 1.6), cy = apex - (apex - (y + base)) * s;
+        tier(x, cy, z, r0 * s, h0 * s, omega * t, col, tip); }
+    }
+    function boulder(x, y, z, r, seed) {
+      var nu = 9, nv = 6, P = [], C = [];
+      for (var i = 0; i <= nu; i++) for (var j = 0; j <= nv; j++) { var th = i / nu * 2 * Math.PI, ph = j / nv * Math.PI, d = [Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)];
+        var k = 0.7 + 0.6 * fbm3(d[0] * 1.7 + seed, d[1] * 1.7, d[2] * 1.7 - seed); P.push([x + d[0] * r * k, y + Math.max(-0.3, d[1]) * r * k * 0.75, z + d[2] * r * k]);
+        var g = 0.48 + 0.2 * fbm3(d[0] * 4 + seed, d[1] * 4, d[2] * 4); C.push([g * 1.04, g, g * 0.95]); }
+      var I = function (i, j) { return i * (nv + 1) + j; };
+      for (i = 0; i < nu; i++) for (j = 0; j < nv; j++) { var a = I(i, j), b = I(i + 1, j), c = I(i + 1, j + 1), dd = I(i, j + 1);
+        B.tri(P[a], P[b], P[c], [C[a], C[b], C[c]]); B.tri(P[a], P[c], P[dd], [C[a], C[c], C[dd]]); }
+    }
+    /* how forested each cell looks, then one scale so the tree budget is spread over the whole map
+       (a cap hit partway through the scan would put every tree along the north edge) */
+    var PR = new Float32Array(w * h), sum = 0, MAXT = 6000;
+    for (var j0 = 1; j0 < h - 1; j0++) for (var i0 = 1; i0 < w - 1; i0++) { var c0 = j0 * w + i0, m0 = GR.HM[c0];
+      if (GR.acc[c0] >= 40 || m0 <= 1950 || m0 >= 3450 || GR.N[c0][1] <= 0.55) continue;
+      var r1 = sat[c0 * 4] / 255, g1 = sat[c0 * 4 + 1] / 255, b1 = sat[c0 * 4 + 2] / 255;
+      PR[c0] = KG.clamp(0.05 + (g1 - (r1 + b1) / 2) * 3 + (0.45 - (r1 + g1 + b1) / 3) * 1.2, 0, 0.75) * (m0 < 2150 ? (m0 - 1950) / 200 : 1); sum += PR[c0] * (1 + PR[c0]); }
+    var scale = Math.min(1, MAXT / Math.max(1, sum));
+    for (var j = 1; j < h - 1; j++) for (var i = 1; i < w - 1; i++) {
+      var c = j * w + i, m = GR.HM[c], ny = GR.N[c][1];
+      if (GR.acc[c] >= 40) continue;
+      if (PR[c] > 0) {
+        var pr = PR[c] * scale;
+        var nT = rng() < pr ? (rng() < PR[c] ? 2 : 1) : 0;
+        for (var q = 0; q < nT; q++) { var x = wx(i) + (rng() - 0.5) * GR.kx, z = wz(j) + (rng() - 0.5) * GR.kz; if (!clear(x, z, 0.75)) continue;
+          var H = 0.16 + rng() * 0.14, v = rng(); tree(x, hAt(x, z), z, H, [0.1 + v * 0.07, 0.3 + v * 0.12, 0.17 + v * 0.05]); trees++; }
+      } else if (m >= 3300 && m < 4300 && rocks < 700 && rng() < 0.07 + (1 - ny) * 0.3) {
+        var x2 = wx(i) + (rng() - 0.5) * GR.kx, z2 = wz(j) + (rng() - 0.5) * GR.kz; if (!clear(x2, z2, 0.6)) continue;
+        boulder(x2, hAt(x2, z2), z2, 0.05 + rng() * 0.09, rng() * 50); rocks++;
+      }
+    }
+    mesh.forest = R.upload(F); mesh.rocks = R.upload(B); GR.trees = trees; GR.rocks = rocks;
+    G.world = { trees: trees, rocks: rocks, tris: (F.p.length + B.p.length) / 9 };   /* for a console check */
   }
   function mixc(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
   /* twenty spaces around the loop of towns, shared out by distance, with every town on a space */
@@ -337,8 +406,9 @@
     var fw = [Math.sin(pov.yaw) * Math.cos(pov.pitch), Math.sin(pov.pitch), Math.cos(pov.yaw) * Math.cos(pov.pitch)], e = pov.e;
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: e, at: [e[0] + fw[0] * 5, e[1] + fw[1] * 5, e[2] + fw[2] * 5], fov: asp < 1 ? 1.15 : 0.85, sky: [0.45, 0.72, 0.98], fog: [0.8, 0.88, 0.96], fogR: [18, 80], far: 300, light: [0.45, 0.75, 0.5], pov: true });
     [[-20, 10, -14], [14, 11, -8], [2, 9, 12], [26, 10, 10], [-30, 12, 6]].forEach(function (c, k) { R.draw(mesh.cloud, M4.trs(c[0] + Math.sin(t * 0.05 + k) * 3, c[1], c[2], k, 2.2), { tint: [1.1, 1.1, 1.15] }); });
-    R.draw(mesh.plain, M4.id(), { clay: 1 });
-    R.draw(mesh.ground, M4.id(), { clay: 1.5 });
+    R.draw(mesh.plain, M4.id(), { clay: 1, terrain: 3 });
+    R.draw(mesh.ground, M4.id(), { clay: 1.5, terrain: 3 });
+    if (mesh.forest) { R.draw(mesh.forest, M4.id(), { clay: 0 }); R.draw(mesh.rocks, M4.id(), { clay: 4 }); }
     R.draw(mesh.trail, M4.id(), { unlit: true, tint: [1, 1, 1] });
     for (var s = 0; s < n; s++) { var sp = SPW[s], ty = sim.BOARD[s], cpad = PADC[ty];
       R.draw(mesh.pad, M4.trs(sp[0], sp[1] - 0.04, sp[2], 0, 0.8, 1, 0.8), { tint: cpad, outline: 0.03, clay: 6 });
@@ -445,7 +515,7 @@
   var lastPhase = null, lastSub = null, lastT = 0;
   var game = null;
   KG.boot({
-    id: 'party', title: 'Party Island', bg: '#1D7FD1', controls: 'tap', webgl: true, view: 'glance', overlay: true, art: art,
+    id: 'party', title: 'Party Mountain', bg: '#1D7FD1', controls: 'tap', webgl: true, view: 'glance', overlay: true, art: art,
     intro: function () { return SPW ? { pts: SPW } : null; },   /* the whole hop path, once the ground has loaded */
     how: 'Roll the die and take giant hops across the real Clear Creek mountains, from Golden to Georgetown and back. Win the mini-games. Most stars wins!',
     make: function (d, seed) { var s = G.make(d, seed); lastPhase = null; game = s; return s; },

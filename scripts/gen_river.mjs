@@ -52,7 +52,7 @@ range(1, 30).forEach(n => pieced.push(n * 10 + ' steps!'));
 // Puddle Racers: the countdown, and your place on the last lap
 whole.push('You got a zoom! Tap to use it.', 'You got a shield! Tap to use it.', 'You got a slippery puddle! Tap to drop it.', 'You got a rain cloud! Tap to send it.');
 whole.push('Go!', ...['first', 'second', 'third', 'fourth'].map(p => 'Last lap! You are in ' + p + ' place!'));
-// Party Island: turns, the mini-games, hops counted, stars
+// Party Mountain: turns, the mini-games, hops counted, stars
 whole.push('Your turn! Tap the die.', 'Fruit Catch! Move your basket under the fruit.', 'Balloon Pop! Tap the balloons!', 'Quick Draw! Wait for the star, then tap fast!', 'You have 1 star!');
 range(2, 3).forEach(n => pieced.push('Round ' + n + '. Tap the die!'));
 range(0, 40).forEach(n => pieced.push('You have ' + n + ' stars!'));
@@ -72,7 +72,7 @@ for (let a = 0; a <= 15; a++) for (let b = 1; b <= 3; b++) {
   if (a + b <= 15) pieced.push('Gus says: ' + a + ' plus ' + b + '!', a + ' plus ' + b + ' is ' + (a + b) + '.');
   if (a - b >= 0) pieced.push('Linus says: ' + a + ' minus ' + b + '!', a + ' minus ' + b + ' is ' + (a - b) + '.');
 }
-// Party Island: Gus's and Linus's pads
+// Party Mountain: Gus's and Linus's pads
 pieced.push('Gus says: plus 3!', 'Linus says: minus 1 star!');
 // Rocket Rings and Tower Tumble also say bare numbers, which are in the bank below
 range(0, 400).forEach(n => { spoken[String(n)] = String(n); });

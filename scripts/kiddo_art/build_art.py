@@ -4,7 +4,7 @@ One script builds every character and prop out of lumpy clay (clay_lib's materia
 thumb lumps, smudged fingerprints) and writes:
 
   kg-art/top.png + top.json      sprites seen from above at a slant (Berry Dash, Firefly Maze)
-  kg-art/front.png + front.json  sprites seen from the front (Splash Shot, Party Island)
+  kg-art/front.png + front.json  sprites seen from the front (Splash Shot, Party Mountain)
   kg-art/models.bin + models.json  clay meshes for the 3D games: indexed, colors with baked
                                    ambient occlusion, already in the games' axes (y up, +z forward)
 
@@ -404,7 +404,7 @@ def water_balloon():
 
 
 def critter(kind, sit=False):
-    """Party Island's four: lion (Paul), fox, bunny, bear. Head-heavy, chunky, about 1.2 tall."""
+    """Party Mountain's four: lion (Paul), fox, bunny, bear. Head-heavy, chunky, about 1.2 tall."""
     body = [GOLD, ORANGE, srgb("#F2F2F2"), BROWN][kind]
     belly = [CREAM, (0.95, 0.95, 0.92), srgb("#FFD6E0"), CREAM][kind]
     o = []

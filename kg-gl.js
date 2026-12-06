@@ -129,8 +129,25 @@
     'float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);\n' +
     ' return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),\n' +
     '            mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }\n' +
+    /* Terrain mode (uTerr > 0, the base frequency in cycles per world unit): fractal detail far finer
+       than the mesh. fBm in the ground plane, where each octave is the last one carried by the same
+       spiral similarity, m = 2 x (rotation by 36.87 deg): one step along a one-parameter Lie group of
+       rotation-dilations, so the texture is self-similar and never lines up with the grid. Octaves
+       finer than a pixel are dropped with distance. It bumps the normal, breaks up the color, lays
+       banded rock on steep slopes and snow on the high peaks. */
+    'float h2(vec2 p){ p = fract(p*vec2(.1031,.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x); }\n' +
+    'float vn2(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }\n' +
+    'float fbm(vec2 p, float oct){ float s = 0., a = .5; mat2 m = mat2(1.6,1.2,-1.2,1.6); for(int k=0;k<6;k++){ if(float(k)>=oct) break; s += a*vn2(p); p = m*p + 17.1; a *= .5; } return s; }\n' +
+    'uniform float uTerr;\n' +
     'void main(){ if(uHullOn>.5){ o=vec4(uInk,1.); return; }\n' +
     ' vec3 n = normalize(vN); vec3 c = vC.rgb * uTint; float emit = uBaked * vC.a;\n' +
+    ' if(uTerr>0.){ float dist = distance(uEye,vW); vec2 q = vW.xz*uTerr; float oct = clamp(6.5 - log2(1.+dist*.4), 2., 6.);\n' +
+    '  float e = .05, f0 = fbm(q,oct), fx = fbm(q+vec2(e,0),oct), fz = fbm(q+vec2(0,e),oct), amp = smoothstep(45.,3.,dist);\n' +
+    '  float rg = 1.-abs(2.*vn2(q*5.3+3.1)-1.), fine = vn2(q*23.)*amp;\n' +   /* a ridged octave for crisp crests, and a speckle that only shows up close */
+    '  n = normalize(n - vec3(fx-f0, 0., fz-f0)/e*amp*.13);\n' +
+    '  float slope = 1.-normalize(vN).y; c *= .66 + .55*f0 + .18*(rg*rg-.4) + .22*(fine-.5*amp);\n' +
+    '  vec3 rock = vec3(.6,.56,.52)*(.8+.22*sin(vW.y*26.+f0*8.)); c = mix(c, rock, smoothstep(.22,.42,slope+(f0-.5)*.25)*.8);\n' +
+    '  c = mix(c, vec3(.96,.97,1.), smoothstep(4.1,4.7,vW.y+(f0-.5)*1.2)*smoothstep(.5,.25,slope)); }\n' +
     ' if(uClay>0.){ vec3 q = vO*uClay; float e = .08;\n' +
     '  vec3 g = vec3(vn(q+vec3(e,0,0))-vn(q-vec3(e,0,0)), vn(q+vec3(0,e,0))-vn(q-vec3(0,e,0)), vn(q+vec3(0,0,e))-vn(q-vec3(0,0,e)));\n' +
     '  n = normalize(n - g*1.6); c *= .94 + .1*vn(q*.35); }\n' +
@@ -145,7 +162,7 @@
   KG.GL = function (gl) {
     function sh(t, s) { var x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(x); return x; }
     var prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
-    var U = {}; ['uPV', 'uM', 'uHull', 'uL', 'uEye', 'uFog', 'uTint', 'uInk', 'uFogR', 'uUnlit', 'uAlpha', 'uHullOn', 'uClay', 'uBaked', 'uLamp', 'uGlow'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    var U = {}; ['uPV', 'uM', 'uHull', 'uL', 'uEye', 'uFog', 'uTint', 'uInk', 'uFogR', 'uUnlit', 'uAlpha', 'uHullOn', 'uClay', 'uBaked', 'uLamp', 'uGlow', 'uTerr'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
     function drawG(g) { if (g.idx) gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, g.first * 2); else gl.drawArrays(gl.TRIANGLES, 0, g.n); }
     var R = {
       Mesh: Mesh,
@@ -184,7 +201,7 @@
       draw: function (g, m, opt) {
         opt = opt || {};
         gl.uniformMatrix4fv(U.uM, false, m); gl.uniform3fv(U.uTint, opt.tint || [1, 1, 1]); gl.uniform1f(U.uUnlit, opt.unlit ? 1 : 0);
-        gl.uniform1f(U.uAlpha, opt.alpha == null ? 1 : opt.alpha); gl.uniform1f(U.uClay, opt.clay == null ? (g.idx ? 9 : 0) : opt.clay); gl.uniform1f(U.uBaked, g.idx ? 1 : 0); gl.uniform1f(U.uGlow, opt.glow ? 1 : 0);
+        gl.uniform1f(U.uAlpha, opt.alpha == null ? 1 : opt.alpha); gl.uniform1f(U.uClay, opt.clay == null ? (g.idx ? 9 : 0) : opt.clay); gl.uniform1f(U.uBaked, g.idx ? 1 : 0); gl.uniform1f(U.uGlow, opt.glow ? 1 : 0); gl.uniform1f(U.uTerr, opt.terrain || 0);
         if (opt.alpha != null && opt.alpha < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
         gl.bindVertexArray(g.vao); if (opt.noCull) gl.disable(gl.CULL_FACE);
         gl.uniform1f(U.uHullOn, 0); gl.uniform1f(U.uHull, 0); gl.cullFace(gl.BACK); if (!opt.hullOnly) drawG(g);
