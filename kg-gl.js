@@ -146,6 +146,83 @@
       this.tri(P[a], P[b], P[c], [C[a], C[b], C[c]]); this.tri(P[a], P[c], P[dd], [C[a], C[c], C[dd]]); }
     return this;
   };
+  /* The doodle in relief, on the same map as the shader's Doodle mode: a square tile of half-width
+     `half` centred on the origin, top at y = 0. The ground dips to a funnel with the box at its foot,
+     leaves puff up, each nested triangle is a terrace of two layers, pebbles are half-buried stones
+     at exactly the shader's pebble spots. Paper-coloured: draw it with
+     {doodle: {size: 2*half, obj: true, mode: 0, swirl, pal}} and the shader inks and tints the tops.
+     o: {depth 0..1, swirl, pal, col}. */
+  var DPH = Math.PI / 8;
+  function fr(v) { return v - Math.floor(v); }
+  function h2j(x, y) { var px = fr(x * 0.1031), py = fr(y * 0.1030), d = px * (py + 33.33) + py * (px + 33.33); px += d; py += d; return fr((px + py) * px); }
+  function dTh(j, sp) { return j * DPH + (((j % 2) + 2) % 2 === 0 ? 1 : -1) * 0.3 * DPH * Math.sin(Math.PI * sp); }
+  function dRi(t) { return 1 / Math.max(Math.abs(Math.cos(t)) / 0.23, Math.abs(Math.sin(t)) / 0.14); }
+  function dRo(t) { return 1 / Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t))); }
+  function dCell(x, y, sw) {
+    var th = Math.atan2(y, x), r = Math.hypot(x, y), ri = dRi(th), L = dRo(th) - ri, s = (r - ri) / L;
+    if (s < 0 || s > 0.92) return null;
+    var sp = s / 0.92, t = th - sw * 1.5708 * Math.pow(1 - sp, 1.4); t = ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    var j = Math.floor(t / DPH), lo = dTh(j, sp), hi = dTh(j + 1, sp);
+    if (t < lo) { j -= 1; hi = lo; lo = dTh(j, sp); } else if (t >= hi) { j += 1; lo = hi; hi = dTh(j + 1, sp); }
+    var ld = Math.min(Math.min(t - lo, hi - t) * r, Math.min(s, 0.92 - s) * L); j = ((j % 16) + 16) % 16;
+    if (j % 2 === 0) ld = Math.min(ld, Math.abs(s - 0.46) * L);
+    return { j: j, u: (t - lo) / (hi - lo), sp: sp, ld: ld };
+  }
+  var DPAL = [[0.91, 0.45, 0.05], [0.12, 0.44, 0.92], [0.49, 0.23, 0.93], [0.12, 0.62, 0.35]];
+  function dPal(k) { return DPAL[Math.floor(((k % 4) + 4) % 4)]; }
+  Mesh.prototype.doodleTile = function (half, o) {
+    o = o || {}; var F = this, H = half, dep = o.depth == null ? 0.45 : o.depth, sw = o.swirl == null ? 0.3 : o.swirl, pal = o.pal || 0, paper = o.col || [0.97, 0.94, 0.87];
+    function th(j, s) { var sp = Math.min(s / 0.92, 1); return dTh(j, sp) + sw * 1.5708 * Math.pow(1 - sp, 1.4); }
+    function xz(t, s) { var r = (dRi(t) + s * (dRo(t) - dRi(t))) * H; return [r * Math.cos(t), r * Math.sin(t)]; }
+    function base(s) { return s >= 0.92 ? 0 : -dep * 0.3 * H * Math.pow(1 - s / 0.92, 1.6); }
+    function cp(c, u, s) { var t = th(c.j, s) * (1 - u) + th(c.j + 1, s) * u, p = xz(t, s), tt = (s - c.s0) / (c.s1 - c.s0);
+      return [p[0], base(s) + dep * c.amp * H * Math.sin(Math.PI * u) * Math.pow(Math.max(0, Math.sin(Math.PI * tt)), 0.7), p[1]]; }
+    function nAt(f, u, v) { var e = 1e-3, a = f(u, v), b = f(Math.min(1, u + e), v), c = f(u, Math.min(1, v + e)), b2 = f(Math.max(0, u - e), v), c2 = f(u, Math.max(0, v - e));
+      var n = norm(cross([c[0] - c2[0], c[1] - c2[1], c[2] - c2[2]], [b[0] - b2[0], b[1] - b2[1], b[2] - b2[2]])); return n[1] < 0 ? [-n[0], -n[1], -n[2]] : n; }
+    function patch(f, nu, nv, col) { F.surf(function (u, v) { return [f(u, v), nAt(f, u, v)]; }, nu, nv, col); }
+    var cells = [];
+    for (var j = 0; j < 16; j++) {
+      if (j % 2) cells.push({ j: j, s0: 0, s1: 0.92, amp: 0.075, tri: j % 4 === 1 ? [[0.5, 0.84], [0.2, 0.3], [0.8, 0.3]] : [[0.5, 0.16], [0.2, 0.7], [0.8, 0.7]] });
+      else { cells.push({ j: j, s0: 0, s1: 0.46, amp: 0.018 }); cells.push({ j: j, s0: 0.46, s1: 0.92, amp: 0.018, tri: j % 4 === 0 ? [[0.5, 0.22], [0.16, 0.84], [0.84, 0.84]] : null }); }
+    }
+    cells.forEach(function (c) {
+      patch(function (u, v) { return cp(c, 1 - u, c.s0 + (c.s1 - c.s0) * v); }, 6, c.amp > 0.05 ? 16 : 8, paper);
+      if (!c.tri) return;
+      var T = c.tri.map(function (q) { return [q[0], c.s0 + (c.s1 - c.s0) * q[1]]; }), m = [(T[0][0] + T[1][0] + T[2][0]) / 3, (T[0][1] + T[1][1] + T[2][1]) / 3];
+      var o1 = H * (0.004 + 0.03 * dep), o2 = o1 + H * (0.004 + 0.032 * dep);
+      [[T, o1], [T.map(function (q) { return [m[0] + 0.46 * (q[0] - m[0]), m[1] + 0.46 * (q[1] - m[1])]; }), o2]].forEach(function (L) {
+        var P3 = L[0], off = L[1], n = 5;
+        function at(a, b) { var g = 1 - a - b, p = cp(c, a * P3[0][0] + b * P3[1][0] + g * P3[2][0], a * P3[0][1] + b * P3[1][1] + g * P3[2][1]); return p; }
+        function top(a, b) { var p = at(a, b); return [p[0], p[1] + off, p[2]]; }
+        for (var i = 0; i < n; i++) for (var k = 0; k < n - i; k++) {
+          var A = top(i / n, k / n), B = top((i + 1) / n, k / n), C = top(i / n, (k + 1) / n), up = [0, 1, 0];
+          var fn = norm(cross([C[0] - A[0], C[1] - A[1], C[2] - A[2]], [B[0] - A[0], B[1] - A[1], B[2] - A[2]])); if (fn[1] < 0) F.tri(A, B, C, paper); else F.tri(A, C, B, paper);
+          if (i + k < n - 1) { var D = top((i + 1) / n, (k + 1) / n); fn = norm(cross([C[0] - B[0], C[1] - B[1], C[2] - B[2]], [D[0] - B[0], D[1] - B[1], D[2] - B[2]])); if (fn[1] < 0) F.tri(B, D, C, paper); else F.tri(B, C, D, paper); }
+        }
+        [[[1, 0], [0, 1]], [[0, 1], [0, 0]], [[0, 0], [1, 0]]].forEach(function (E) {
+          for (var k = 0; k < n; k++) { var t0 = k / n, t1 = (k + 1) / n, a0 = E[0][0] + (E[1][0] - E[0][0]) * t0, b0 = E[0][1] + (E[1][1] - E[0][1]) * t0, a1 = E[0][0] + (E[1][0] - E[0][0]) * t1, b1 = E[0][1] + (E[1][1] - E[0][1]) * t1;
+            var p0 = at(a0, b0), p1 = at(a1, b1), q0 = [p0[0], p0[1] + off, p0[2]], q1 = [p1[0], p1[1] + off, p1[2]], d0 = [p0[0], p0[1] - 0.02 * H, p0[2]], d1 = [p1[0], p1[1] - 0.02 * H, p1[2]];
+            var wc = [paper[0] * 0.86, paper[1] * 0.84, paper[2] * 0.8]; F.tri(q0, d0, q1, wc); F.tri(q1, d0, d1, wc); F.tri(q0, q1, d0, wc); F.tri(q1, d1, d0, wc); }
+        });
+      });
+    });
+    /* the stones: the shader's own pebble grid, kept where the shader keeps them */
+    var g = 0.062, K = Math.ceil(1 / g) + 1;
+    for (var ky = -K; ky <= K; ky++) for (var kx = -K; kx <= K; kx++) {
+      var cx = (kx + 0.25 + 0.5 * h2j(kx, ky)) * g, cz = (ky + 0.25 + 0.5 * h2j(kx + 7.3, ky + 7.3)) * g, rd = g * (0.27 + 0.13 * h2j(kx + 3.1, ky + 3.1));
+      var e = dCell(cx, cz, sw); if (!e || e.j % 2 || (e.j % 4 === 0 && e.sp >= 0.5) || e.ld <= rd * 1.2) continue;
+      var c = e.sp < 0.5 ? cells.filter(function (q) { return q.j === e.j && q.s0 === 0; })[0] : cells.filter(function (q) { return q.j === e.j && q.s0 > 0; })[0];
+      var y = cp(c, e.u, e.sp * 0.92)[1], pc = dPal(e.j * 0.5 + pal + 2), col = [paper[0] * 0.82 * 0.6 + pc[0] * 0.4, paper[1] * 0.82 * 0.6 + pc[1] * 0.4, paper[2] * 0.82 * 0.6 + pc[2] * 0.4];
+      F.sphere(rd * H, col, M4.trs(cx * H, y, cz * H, 0, 1, 0.35 + 0.4 * dep, 1), 7, 4);
+    }
+    /* the frame band, its edge, and the box */
+    patch(function (u, v) { var p = xz(u * 2 * Math.PI, 0.92 + 0.08 * v); return [p[0], 0, p[1]]; }, 64, 1, paper);
+    var edge = [paper[0] * 0.8, paper[1] * 0.78, paper[2] * 0.74];
+    F.surf(function (u, v) { var t = -u * 2 * Math.PI, p = xz(t, 1); return [[p[0], -v * (0.06 + 0.3 * dep) * H, p[1]], norm([p[0], 0, p[1]])]; }, 64, 1, edge);   /* a skirt as deep as the funnel: set the tile on a floor at y = 0.3 * depth * half */
+    var bh = H * (0.012 + 0.2 * dep), b0 = base(0), oc = [paper[0] * 0.4 + 0.91 * 0.6, paper[1] * 0.4 + 0.45 * 0.6, paper[2] * 0.4 + 0.05 * 0.6];
+    F.box(0.46 * H, bh, 0.28 * H, [oc[0] * 0.85, oc[1] * 0.85, oc[2] * 0.85], M4.trs(0, b0 + bh / 2, 0), paper);
+    return this;
+  };
   /* a puffy five-point star, the prize in every game */
   Mesh.prototype.star = function (R, depth, col, mat) {
     var pts = []; for (var i = 0; i < 10; i++) { var a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? R * 0.45 : R; pts.push([Math.cos(a) * r, -Math.sin(a) * r]); }
@@ -179,6 +256,47 @@
     'float vn2(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }\n' +
     'float fbm(vec2 p, float oct){ float s = 0., a = .5; mat2 m = mat2(1.6,1.2,-1.2,1.6); for(int k=0;k<6;k++){ if(float(k)>=oct) break; s += a*vn2(p); p = m*p + 17.1; a *= .5; } return s; }\n' +
     'uniform float uTerr; uniform vec3 uTerrP;\n' +   /* uTerrP: rock strength, snow line (world y), bump strength */
+    /* Doodle mode (uDood.z > 0): Taylor's graph-paper doodle as ink on a surface. A tile is the square
+       [-1,1]^2 around a box; sixteen boundaries run from the box to the frame, bulging alternately so
+       leaves (odd j, one nested triangle) alternate with pinched fans of pebbles (even j, split at the
+       waist; every fourth outer fan holds a triangle instead). Swirl turns the inner ends. Mirrored per
+       tile in a quilt. doodleTile() below builds the same drawing in relief, so the lines land on it. */
+    'uniform vec4 uDood, uDoodO;\n' +   /* uDood: tile size, swirl, strength, object space; uDoodO: offset xy, mode (0 one tile, 1 quilt on tops, 2 quilt on every face), palette */
+    'const float DPH = .3926991;\n' +
+    'float dTh(float j, float sp){ return j*DPH + (mod(j,2.)<.5 ? 1. : -1.)*.3*DPH*sin(3.14159*sp); }\n' +
+    'vec4 dCell(vec2 p, float sw, out float wd, out float L){\n' +
+    ' float th = atan(p.y,p.x), r = length(p), ca = abs(cos(th)), sa = abs(sin(th)), ri = 1./max(ca/.23, sa/.14), ro = 1./max(ca,sa), s; L = ro-ri; s = (r-ri)/L; wd = 0.;\n' +
+    ' if(s<0.) return vec4(-1.,0.,0.,-s*L);\n' +
+    ' if(s>.92) return vec4(-2.,0.,s,min(s-.92,1.-s)*L);\n' +
+    ' float sp = s/.92, t = mod(th - sw*1.5708*pow(1.-sp,1.4), 6.2831853), j = floor(t/DPH), lo = dTh(j,sp), hi = dTh(j+1.,sp);\n' +
+    ' if(t<lo){ j -= 1.; hi = lo; lo = dTh(j,sp); } else if(t>=hi){ j += 1.; lo = hi; hi = dTh(j+1.,sp); }\n' +
+    ' float ld = min(min(t-lo,hi-t)*r, min(s,.92-s)*L); wd = (hi-lo)*r; j = mod(j+16.,16.);\n' +
+    ' if(mod(j,2.)<.5) ld = min(ld, abs(s-.46)*L);\n' +
+    ' return vec4(j,(t-lo)/(hi-lo),sp,ld); }\n' +
+    'float sdT(vec2 p, vec2 a, vec2 b, vec2 c){ vec2 e0=b-a,e1=c-b,e2=a-c,v0=p-a,v1=p-b,v2=p-c;\n' +
+    ' vec2 q0=v0-e0*clamp(dot(v0,e0)/dot(e0,e0),0.,1.), q1=v1-e1*clamp(dot(v1,e1)/dot(e1,e1),0.,1.), q2=v2-e2*clamp(dot(v2,e2)/dot(e2,e2),0.,1.);\n' +
+    ' float s=sign(e0.x*e2.y-e0.y*e2.x); vec2 d=min(min(vec2(dot(q0,q0),s*(v0.x*e0.y-v0.y*e0.x)),vec2(dot(q1,q1),s*(v1.x*e1.y-v1.y*e1.x))),vec2(dot(q2,q2),s*(v2.x*e2.y-v2.y*e2.x)));\n' +
+    ' return -sqrt(d.x)*sign(d.y); }\n' +
+    'vec3 dPal(float k){ k = mod(k,4.); return k<1. ? vec3(.91,.45,.05) : k<2. ? vec3(.12,.44,.92) : k<3. ? vec3(.49,.23,.93) : vec3(.12,.62,.35); }\n' +
+    'vec3 doodle(vec3 c, vec2 q, float px, float pal, float sw){\n' +
+    ' float wd, L; vec4 d = dCell(q, sw, wd, L); float lw = max(.012, px*.9), aa = px + 1e-4, ink = 0.; vec3 f = c;\n' +
+    ' if(d.x < -1.5){ f = c*.92; ink = 1.-smoothstep(lw, lw+aa, d.w);\n' +
+    '  if(q.y > abs(q.x)) ink = max(ink, 1.-smoothstep(lw, lw+aa, abs(q.y - (.957 - .026*abs(sin(31.4159*q.x))))));\n' +   /* the scalloped bottom edge */
+    '  ink = max(ink, 1.-smoothstep(lw*1.7, lw*1.7+aa, 1.-max(abs(q.x),abs(q.y)))); }\n' +
+    ' else if(d.x < -.5){ f = mix(c, vec3(.91,.45,.05), .6); vec2 g = abs(fract(q/.07)-.5)*.07;\n' +
+    '  ink = max(.4*(1.-smoothstep(lw*.5, lw*.5+aa, min(g.x,g.y))), 1.-smoothstep(lw*1.6, lw*1.6+aa, d.w)); }\n' +
+    ' else { float j = d.x, u = d.y, sp = d.z; bool leaf = mod(j,2.) > .5, fan = mod(j,4.) < .5 && sp >= .5; ink = 1.-smoothstep(lw, lw+aa, d.w);\n' +
+    '  f = leaf ? c*1.08 : c*.94;\n' +
+    '  if(leaf || fan){ float tt = leaf ? sp : (sp-.5)*2., Lr = (leaf ? .92 : .46)*L; vec2 P = vec2(u*wd, tt*Lr), a, b, e;\n' +
+    '   if(fan){ a = vec2(.5,.22); b = vec2(.16,.84); e = vec2(.84,.84); } else if(mod(j,4.) < 1.5){ a = vec2(.5,.84); b = vec2(.2,.3); e = vec2(.8,.3); } else { a = vec2(.5,.16); b = vec2(.2,.7); e = vec2(.8,.7); }\n' +
+    '   vec2 S = vec2(wd, Lr), m = (a+b+e)/3.; float d1 = sdT(P, a*S, b*S, e*S), d2 = sdT(P, (m+.46*(a-m))*S, (m+.46*(b-m))*S, (m+.46*(e-m))*S);\n' +
+    '   if(d1 < 0.) f = mix(c, dPal(j*.5+pal+1.), .5); if(d2 < 0.) f = mix(c, dPal(j*.5+pal+3.), .78);\n' +
+    '   ink = max(ink, max(.8*(1.-smoothstep(lw, lw+aa, abs(d1))), 1.-smoothstep(lw*1.5, lw*1.5+aa, abs(d2)))); }\n' +
+    '  else { float g = .062; vec2 id = floor(q/g);\n' +   /* pebbles on a jittered grid, kept only where the whole stone fits its own fan */
+    '   for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 k = id + vec2(x,y), h = vec2(h2(k), h2(k+7.3)), ce = (k + .25 + h*.5)*g; float rd = g*(.27+.13*h2(k+3.1)), dd = length(q-ce);\n' +
+    '    if(dd < rd + lw + aa){ float w2, L2; vec4 e = dCell(ce, sw, w2, L2); if(e.x == j && (e.z < .5) == (sp < .5) && e.w > rd*1.2){\n' +
+    '     if(dd < rd) f = mix(c*.82, dPal(j*.5+pal+2.), .4); ink = max(ink, .9*(1.-smoothstep(lw*.8, lw*.8+aa, abs(dd-rd)))); } } } } }\n' +
+    ' return mix(f, mix(c*.3, uInk, .5), clamp(ink,0.,1.)*.9); }\n' +
     'void main(){ if(uHullOn>.5){ o=vec4(uInk,1.); return; }\n' +
     ' vec3 n = normalize(vN); vec3 c = vC.rgb * uTint; float emit = uBaked * vC.a;\n' +
     ' if(uTerr>0.){ float dist = distance(uEye,vW)*uTerr/3.; vec3 g0 = normalize(vN);\n' +
@@ -193,6 +311,12 @@
     ' if(uClay>0.){ vec3 q = vO*uClay; float e = .08;\n' +
     '  vec3 g = vec3(vn(q+vec3(e,0,0))-vn(q-vec3(e,0,0)), vn(q+vec3(0,e,0))-vn(q-vec3(0,e,0)), vn(q+vec3(0,0,e))-vn(q-vec3(0,0,e)));\n' +
     '  n = normalize(n - g*1.6); c *= .94 + .1*vn(q*.35); }\n' +
+    ' if(uDood.z>0.){ vec3 src = uDood.w > .5 ? vO : vW, an = abs(normalize(cross(dFdx(src), dFdy(src))));\n' +   /* the true face normal, so squashed and stretched meshes still know which way is up */
+    '  bool top = an.y >= max(an.x,an.z), face = uDoodO.z > 1.5 || (top && an.y > .5);\n' +
+    '  vec2 P = ((top ? src.xz : (an.x > an.z ? src.zy : src.xy)) - uDoodO.xy)/uDood.x, id = floor(P+.5), q = (P-id)*2.;\n' +
+    '  if(uDoodO.z < .5 && (id.x != 0. || id.y != 0.)) face = false;\n' +
+    '  float px = length(fwidth(P))*2., fade = smoothstep(.12, .04, px);\n' +
+    '  if(face && fade > 0.) c = mix(c, doodle(c, q, px, uDoodO.w + h2(id)*4., uDood.y*(1.-2.*mod(id.x+id.y,2.))), uDood.z*fade); }\n' +
     ' if(uUnlit<.5 && emit<.5){ float d = max(dot(n,uL),0.); float band = smoothstep(.05,.14,d)*.5 + smoothstep(.5,.62,d)*.24;\n' +
     '  vec3 V = normalize(uEye - vW); float rim = pow(1.-max(dot(n,V),0.),3.)*.32;\n' +
     '  vec3 H = normalize(uL+V); float spec = smoothstep(.93,.97,dot(n,H))*.18*uClay/(uClay+.001);\n' +
@@ -204,7 +328,7 @@
   KG.GL = function (gl) {
     function sh(t, s) { var x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(x); return x; }
     var prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
-    var U = {}; ['uPV', 'uM', 'uHull', 'uL', 'uEye', 'uFog', 'uTint', 'uInk', 'uFogR', 'uUnlit', 'uAlpha', 'uHullOn', 'uClay', 'uBaked', 'uLamp', 'uGlow', 'uTerr', 'uTerrP'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    var U = {}; ['uPV', 'uM', 'uHull', 'uL', 'uEye', 'uFog', 'uTint', 'uInk', 'uFogR', 'uUnlit', 'uAlpha', 'uHullOn', 'uClay', 'uBaked', 'uLamp', 'uGlow', 'uTerr', 'uTerrP', 'uDood', 'uDoodO'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
     function drawG(g) { if (g.idx) gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, g.first * 2); else gl.drawArrays(gl.TRIANGLES, 0, g.n); }
     var R = {
       Mesh: Mesh,
@@ -245,6 +369,9 @@
         gl.uniformMatrix4fv(U.uM, false, m); gl.uniform3fv(U.uTint, opt.tint || [1, 1, 1]); gl.uniform1f(U.uUnlit, opt.unlit ? 1 : 0);
         gl.uniform1f(U.uAlpha, opt.alpha == null ? 1 : opt.alpha); gl.uniform1f(U.uClay, opt.clay == null ? (g.idx ? 9 : 0) : opt.clay); gl.uniform1f(U.uBaked, g.idx ? 1 : 0); gl.uniform1f(U.uGlow, opt.glow ? 1 : 0); var tr = opt.terrain; if (typeof tr === 'number') tr = { f: tr };
         gl.uniform1f(U.uTerr, tr ? tr.f : 0); if (tr) gl.uniform3f(U.uTerrP, tr.rock == null ? 0.8 : tr.rock, tr.snow == null ? 1e9 : tr.snow, tr.bump == null ? 1 : tr.bump);
+        var dd = opt.doodle;   /* {size, swirl, k, obj, mode, at:[x,z], pal}: see Doodle mode in the shader */
+        gl.uniform4f(U.uDood, dd ? dd.size || 4 : 1, dd ? (dd.swirl == null ? 0.3 : dd.swirl) : 0, dd ? (dd.k == null ? 1 : dd.k) : 0, dd && dd.obj ? 1 : 0);
+        gl.uniform4f(U.uDoodO, dd && dd.at ? dd.at[0] : 0, dd && dd.at ? dd.at[1] : 0, dd ? (dd.mode == null ? 1 : dd.mode) : 0, dd && dd.pal || 0);
         if (opt.alpha != null && opt.alpha < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
         gl.bindVertexArray(g.vao); if (opt.noCull) gl.disable(gl.CULL_FACE);
         gl.uniform1f(U.uHullOn, 0); gl.uniform1f(U.uHull, 0); gl.cullFace(gl.BACK); if (!opt.hullOnly) drawG(g);

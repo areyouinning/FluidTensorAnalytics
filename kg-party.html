@@ -383,7 +383,7 @@
     if (mesh.forest) { R.draw(mesh.forest, M4.id(), { clay: 0 }); R.draw(mesh.rocks, M4.id(), { clay: 4 }); }
     R.draw(mesh.trail, M4.id(), { unlit: true, tint: [1, 1, 1] });
     for (var s = 0; s < n; s++) { var sp = SPW[s], ty = sim.BOARD[s], cpad = PADC[ty];
-      R.draw(mesh.pad, M4.trs(sp[0], sp[1] - 0.04, sp[2], 0, 0.8, 1, 0.8), { tint: cpad, outline: 0.03, clay: 6 });
+      R.draw(mesh.pad, M4.trs(sp[0], sp[1] - 0.04, sp[2], 0, 0.8, 1, 0.8), { tint: cpad, outline: 0.03, clay: 6, doodle: { size: 1.3, obj: true, mode: 0, k: 0.6, swirl: s % 2 ? 0.3 : -0.3, pal: s } });   /* each space is a doodle tile */
       R.draw(mesh.box, M4.trs(sp[0], sp[1] + 1.1, sp[2], 0, 0.08, 2.2, 0.08), { tint: [0.95, 0.93, 0.88] });
       R.draw(mesh.ball, M4.trs(sp[0], sp[1] + 2.3, sp[2], 0, 0.28), { tint: cpad, glow: true, outline: 0.02 });
       if (ty === 's') R.draw(clay.star || mesh.ball, M4.trs(sp[0], sp[1] + 0.6 + Math.sin(t * 2 + s) * 0.08, sp[2], Math.sin(t * 1.5 + s) * 0.6, clay.star ? 1.2 : 0.25), { outline: 0.02 });
@@ -430,7 +430,7 @@
     moveCam([0, 5.6, D], [0, 5.0, 0], 1);
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.5, 0.8, 1], fog: [0.9, 0.9, 1], fogR: [60, 160], far: 300, light: [0.4, 0.8, 0.6] });
     if (m.kind === 'catch') {
-      R.draw(mesh.skyCatch, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.id(), { clay: 1.5, terrain: { f: 1, rock: 0 } });
+      R.draw(mesh.skyCatch, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.id(), { clay: 1.5, terrain: { f: 1, rock: 0 }, doodle: { size: 3.2, k: 0.35 } });
       [-7.6, -2.4, 2.8, 7.6].forEach(function (x, k) { if (clay.palm) R.draw(clay.palm, M4.trs(x * 1.3 - 0.9, 0, -9, 0.3 + k, 2.2), { outline: 0.04 }); });
       m.fruit.forEach(function (f) { R.draw(clay['fruit' + f.k] || mesh.ball, M4.mul(M4.trs(X(f.x), Y(f.y) - 0.8, 0, f.spin, 1.7), M4.rotZ(Math.sin(f.spin) * 0.3)), { outline: 0.02 }); R.blob(X(f.x), 0.02, 0, 0.4, 0.15); });
       var sx = (m.bw / 50) / 1.7; R.blob(X(m.bx), 0.02, 0.3, sx * 0.9, 0.3);
@@ -447,7 +447,7 @@
     }
     if (m.kind === 'draw') {
       var u = m.sub, go = u.go && u.over <= 0;
-      R.draw(mesh.skyDraw, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.trs(0, -0.6, 0), { tint: [0.55, 0.42, 0.8], clay: 1.5, terrain: { f: 1, rock: 0 } }); R.draw(mesh.stage, M4.trs(0, 0, 0), { clay: 3 });
+      R.draw(mesh.skyDraw, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.trs(0, -0.6, 0), { tint: [0.55, 0.42, 0.8], clay: 1.5, terrain: { f: 1, rock: 0 }, doodle: { size: 3.2, k: 0.35 } }); R.draw(mesh.stage, M4.trs(0, 0, 0), { clay: 3 });
       for (var i = 0; i < 4; i++) { var x = X(160 + i * 227), jump = u.over > 0 && m.flash === i ? Math.abs(Math.sin(t * 10)) * 0.6 : 0;
         R.draw(clay['pal' + i] || mesh.ball, M4.trs(x, jump, 0.5, Math.sin(t * 1.5 + i) * 0.1, (i === 0 ? 2.1 : 1.8) * (clay.pal0 ? 1 : 0.4)), { outline: 0.03, tint: i === 0 && u.early ? [1.2, 0.8, 0.8] : clay.pal0 ? [1, 1, 1] : BAL[i] });
         if (u.over > 0 && m.flash === i) R.draw(clay.star || mesh.ball, M4.trs(x, 3.6, 0.5, t * 4, 1.4), { glow: true, outline: 0.02 }); }

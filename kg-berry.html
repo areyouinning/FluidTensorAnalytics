@@ -188,7 +188,7 @@
     if (!cam || sim.t < 0.05) cam = { e: want.slice(), a: at.slice() };
     for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.08; cam.a[i] += (at[i] - cam.a[i]) * 0.08; }
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.84, sky: [0.17, 0.12, 0.36], fog: [0.17, 0.12, 0.36], fogR: [60, 120], light: [0.45, 0.9, 0.55] });
-    R.draw(mesh.meadow, M4.id(), { clay: 1, terrain: { f: 0.8, rock: 0 } });
+    R.draw(mesh.meadow, M4.id(), { clay: 1, terrain: { f: 0.8, rock: 0 }, doodle: { size: 4, k: 0.45 } });   /* the meadow is a doodle quilt */
     R.draw(mesh.wood, M4.id(), { clay: 0 });
     R.draw(mesh.board, M4.id(), { clay: 5, terrain: { f: 1.4, rock: 0 } });
     for (var y = 0; y < sim.H; y++) for (var x = 0; x < sim.W; x++) if (sim.MAP[y][x] === '#') {

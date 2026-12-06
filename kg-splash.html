@@ -181,7 +181,7 @@
     booms.forEach(function (b) { R.draw(mesh.ball, M4.trs(b.x, b.y, 0.1, 0, 0.16 * b.a + 0.04), { tint: b.c || [0.6, 0.85, 1] }); });
     /* the frog on its lily pad, and its pile of balloons */
     var sq = sim.reload > 0 ? 1 + sim.reload * 0.4 : 1;
-    R.draw(mesh.pad, M4.trs(FROG[0], -0.05, FROG[2], 0.4), { clay: 3 });
+    R.draw(mesh.pad, M4.trs(FROG[0], -0.05, FROG[2], 0.4), { clay: 3, doodle: { size: 3.1, obj: true, mode: 0, k: 0.75, pal: 2 } });
     R.draw(clay.frog || mesh.ball, M4.trs(FROG[0], FROG[1], FROG[2], 0, 1.5 * sq, 1.5 / sq, 1.5 * sq), { outline: 0.025, tint: clay.frog ? [1, 1, 1] : [0.2, 0.65, 0.35] });
     if (sim.mode === 'bow' || sim.mode === 'darts') for (var aI = 0; aI < Math.min(sim.ammo, 14); aI++) R.draw(sim.mode === 'bow' ? mesh.arrow : mesh.dart, M4.mul(M4.trs(1.9 + (aI % 7) * 0.32, 0.12 + Math.floor(aI / 7) * 0.14, FROG[2] + 0.3, 0, sim.mode === 'bow' ? 0.9 : 1.4), M4.rotX(-Math.PI / 2 + 0.3)), { outline: 0.012 });
     else for (var bI = 0; bI < Math.min(sim.ammo, 14); bI++) R.draw(clay.waterballoon || mesh.ball, M4.trs(1.9 + (bI % 7) * 0.5, 0, FROG[2] + 0.5 - Math.floor(bI / 7) * 0.55, bI, clay.waterballoon ? 0.85 : 0.2), { outline: 0.015 });

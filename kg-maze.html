@@ -165,6 +165,7 @@
     var st = new R.Mesh(), sr = KG.rng(7); for (var i = 0; i < 160; i++) { var a = sr() * 6.283, e = 0.25 + sr() * 1.2, rr = 30; st.sphere(0.1 + sr() * 0.12, [1, 0.97, 0.85], M4.trs(Math.cos(a) * Math.cos(e) * rr, Math.sin(e) * rr, Math.sin(a) * Math.cos(e) * rr), 5, 3); }
     mesh.stars = R.upload(st);
     var ar = new R.Mesh(); ar.cyl(0.35, 0, 0.45, [1, 1, 1], null, 4); ar.cyl(0.13, 0.13, 0.45, [1, 1, 1], M4.trs(0, -0.45, 0), 8); mesh.arrow = R.upload(ar);
+    mesh.doodle = mesh.doodle || R.upload(new R.Mesh().doodleTile(0.85, { depth: 0.5, swirl: 0.35, pal: 1 }));
     built = sim; cam = null;
   }
   function yawOf(k) { return Math.atan2(G.D[k][0], G.D[k][1]); }
@@ -183,7 +184,7 @@
     var lit = sim.light * CS;
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: eye, at: at, fov: asp < 1 ? 1.25 : 0.95, sky: [0.03, 0.04, 0.12], fog: [0.03, 0.04, 0.12], fogR: [lit * 1.5, 80], light: [0.3, 0.9, 0.5], lamp: [gx, 0.7, gz, lit], far: 200, pov: true });
     R.draw(mesh.stars, M4.trs(eye[0], 0, eye[2]), { unlit: true, glow: true });
-    R.draw(mesh.ground[fl], M4.id(), { clay: 3, terrain: { f: 2, rock: 0 } });
+    R.draw(mesh.ground[fl], M4.id(), { clay: 3, terrain: { f: 2, rock: 0 }, doodle: { size: CS, at: W(sim, 0), k: 0.55, swirl: 0.35 } });   /* each square of the maze is one tile of the doodle quilt */
     R.draw(mesh.walls[fl], M4.id(), { clay: 4, outline: 0 });
     /* blue drops of light */
     sim.drops.forEach(function (dc) { if (sim.floor(dc) !== fl) return; var p = W(sim, dc); R.gem(M4.trs(p[0], 0.55 + Math.sin(t * 4 + dc) * 0.1, p[1], t, 0.24), R.gemU(t * 1.4, dc), [0.35, 0.7, 1], [0.85, 0.95, 1.1], { glow: true }); });
@@ -196,7 +197,8 @@
     if (sim.floor(sim.goal) === fl) { var j = W(sim, sim.goal), pulse = 1 + 0.08 * Math.sin(t * 3);
       R.draw(mesh.ball, M4.trs(j[0], 7, j[1], 0, 0.5, 9, 0.5), { unlit: true, glow: true, alpha: 0.16, tint: [1, 0.85, 0.4] });
       R.draw(mesh.ball, M4.trs(j[0], 0.6, j[1], 0, 1.2 * pulse), { unlit: true, glow: true, alpha: 0.25, tint: [1, 0.85, 0.4] });
-      R.draw(clay.jar || mesh.ball, M4.trs(j[0], 0, j[1], t * 0.5, clay.jar ? 1.5 : 0.4), { glow: true, outline: 0.02 }); }
+      R.draw(mesh.doodle, M4.trs(j[0], 0.13, j[1]), { clay: 0, noCull: true, doodle: { size: 1.7, obj: true, mode: 0, swirl: 0.35, pal: 1 } });   /* the jar waits on the doodle's box */
+      R.draw(clay.jar || mesh.ball, M4.trs(j[0], 0.1, j[1], t * 0.5, clay.jar ? 1.5 : 0.4), { glow: true, outline: 0.02 }); }
     /* fireflies keeping her company, flitting in the lantern light */
     for (var fI = 0; fI < 6; fI++) { var an = t * (0.6 + fI * 0.13) + fI * 2, rr = 1.2 + (fI % 3) * 0.9;
       R.draw(mesh.ball, M4.trs(gx + Math.cos(an) * rr, 0.6 + Math.sin(t * 1.7 + fI) * 0.4 + fI % 2, gz + Math.sin(an * 1.3) * rr, 0, 0.05), { unlit: true, glow: true, tint: [1, 0.95, 0.5] }); }
