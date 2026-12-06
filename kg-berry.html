@@ -164,6 +164,15 @@
       g.box(1, 0.2, 1, c, M4.trs(wx(sim, x), -0.1, wz(sim, y))); }
     g.box(W + 1.2, 0.6, H + 1.2, [0.58, 0.4, 0.25], M4.trs(0, -0.5, 0));
     mesh.board = R.upload(g);
+    /* the garden sits in a night meadow; Lie-flow pines (kg-gl.js lieTree) stand behind and beside it,
+       never in front, and a few fractal boulders lie about */
+    var RR = Math.max(W, H) * 0.5 + 9, mead = new R.Mesh(); mead.cyl(RR + 14, RR + 12, 0.6, [0.2, 0.42, 0.28], M4.trs(0, -1.4, 0), 48); mesh.meadow = R.upload(mead);
+    var wood = new R.Mesh(), rr = KG.rng(77);
+    for (var k = 0; k < 150; k++) { var a = rr.range(-Math.PI * 1.15, Math.PI * 0.15), r = rr.range(W / 2 + 2.5, RR + 10), x2 = Math.cos(a) * r, z2 = Math.sin(a) * r * 0.85;
+      if (Math.abs(x2) < W / 2 + 1.6 && Math.abs(z2) < H / 2 + 1.6) continue; if (z2 > H / 2 - 1) continue;
+      var v = rr(); wood.lieTree(x2, -0.8, z2, rr.range(1.6, 3.2), [0.07 + v * 0.06, 0.24 + v * 0.1, 0.2 + v * 0.06], rr); }
+    for (k = 0; k < 14; k++) { var a2 = rr() * Math.PI * 2, r2 = rr.range(W / 2 + 2, RR + 6), x3 = Math.cos(a2) * r2, z3 = Math.sin(a2) * r2 * 0.85; if (Math.abs(x3) < W / 2 + 1.6 && Math.abs(z3) < H / 2 + 1.6) continue; wood.fractalRock(x3, -0.8, z3, rr.range(0.3, 0.7), rr() * 40, [0.8, 0.78, 0.95]); }
+    mesh.wood = R.upload(wood);
     var stand = new R.Mesh(); stand.sphere(0.5, [0.33, 0.62, 0.3], null, 10, 6, 0.4); mesh.hedge = R.upload(stand);
     var berry = new R.Mesh(); berry.sphere(0.2, [0.9, 0.2, 0.3], null, 10, 6); mesh.berry = R.upload(berry);
     var bug = new R.Mesh(); bug.sphere(0.4, [1, 1, 1], null, 12, 8, 0.7); mesh.bug = R.upload(bug);
@@ -179,7 +188,9 @@
     if (!cam || sim.t < 0.05) cam = { e: want.slice(), a: at.slice() };
     for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.08; cam.a[i] += (at[i] - cam.a[i]) * 0.08; }
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.84, sky: [0.17, 0.12, 0.36], fog: [0.17, 0.12, 0.36], fogR: [60, 120], light: [0.45, 0.9, 0.55] });
-    R.draw(mesh.board, M4.id(), { clay: 5 });
+    R.draw(mesh.meadow, M4.id(), { clay: 1, terrain: { f: 0.8, rock: 0 } });
+    R.draw(mesh.wood, M4.id(), { clay: 0 });
+    R.draw(mesh.board, M4.id(), { clay: 5, terrain: { f: 1.4, rock: 0 } });
     for (var y = 0; y < sim.H; y++) for (var x = 0; x < sim.W; x++) if (sim.MAP[y][x] === '#') {
       var hm = clay['hedge' + ((x * 7 + y * 3) % 3)];
       R.draw(hm || mesh.hedge, M4.trs(wx(sim, x), hm ? 0 : 0.3, wz(sim, y), (x * 1.7 + y) % 6.28, hm ? 1.05 : 1), { outline: hm ? 0 : 0.03 });

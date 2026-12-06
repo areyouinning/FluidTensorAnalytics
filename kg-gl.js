@@ -106,6 +106,46 @@
       me.tri(P[0], P[1], P[2], c, N, N, N); me.tri(P[0], P[2], P[3], c, N, N, N); });
     return this;
   };
+  /* A conifer as a Lie orbit. One tier of branches, and the flow exp(tX) of the generator
+     X = omega J + sigma D about the tip (J turns about the trunk, D scales toward the tip, sigma < 0):
+     tier k is exp(kX) applied to tier 0, each a fixed fraction smaller and higher, turned by about
+     the golden angle so no two line up. Self-similar by construction; rnd varies the two
+     coefficients and the width. About 26 triangles. col is the needles' green. */
+  var GOLD = Math.PI * (3 - Math.sqrt(5));
+  Mesh.prototype.lieTree = function (x, y, z, H, col, rnd) {
+    rnd = rnd || Math.random; var F = this;
+    var sigma = -0.36 - rnd() * 0.12, omega = GOLD + (rnd() - 0.5) * 0.3, r0 = H * (0.36 + rnd() * 0.08), h0 = H * 0.42, base = H * 0.16, apex = y + H;
+    var trunk = [0.38, 0.26, 0.17], rr = H * 0.035;
+    for (var k = 0; k < 3; k++) { var a = k / 3 * 2 * Math.PI, b = (k + 1) / 3 * 2 * Math.PI, ca = Math.cos(a) * rr, sa = Math.sin(a) * rr, cb = Math.cos(b) * rr, sb = Math.sin(b) * rr, lo = y - H * 0.1;
+      F.tri([x + ca, y + base + 0.01, z + sa], [x + cb, y + base + 0.01, z + sb], [x + cb, lo, z + sb], trunk);
+      F.tri([x + ca, y + base + 0.01, z + sa], [x + cb, lo, z + sb], [x + ca, lo, z + sa], trunk); }
+    var tip = [Math.min(1, col[0] * 1.5 + 0.05), Math.min(1, col[1] * 1.35 + 0.05), Math.min(1, col[2] * 1.3)];
+    for (var t = 0; t < 4; t++) {
+      var s = Math.exp(sigma * t * 1.6), cy = apex - (apex - (y + base)) * s, r = r0 * s, ht = h0 * s, rot = omega * t, sl = r / ht;
+      for (var j = 0; j < 5; j++) { var a2 = rot + j / 5 * 2 * Math.PI, b2 = rot + (j + 1) / 5 * 2 * Math.PI, m = (a2 + b2) / 2;
+        F.tri([x, cy + ht, z], [x + Math.cos(b2) * r, cy, z + Math.sin(b2) * r], [x + Math.cos(a2) * r, cy, z + Math.sin(a2) * r], [tip, col, col],
+          norm([Math.cos(m), sl, Math.sin(m)]), norm([Math.cos(b2), sl, Math.sin(b2)]), norm([Math.cos(a2), sl, Math.sin(a2)])); }
+    }
+    return this;
+  };
+  /* a boulder: a sphere pushed in and out by fractal noise (five octaves, each half as strong and
+     twice as fine), so no two are alike. gray is its mid tone. */
+  function hash3(x, y, z) { var s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
+  function vnoise(x, y, z) { var i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = x - i, v = y - j, w = z - k; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+    function L(a, b, t) { return a + (b - a) * t; }
+    return L(L(L(hash3(i, j, k), hash3(i + 1, j, k), u), L(hash3(i, j + 1, k), hash3(i + 1, j + 1, k), u), v), L(L(hash3(i, j, k + 1), hash3(i + 1, j, k + 1), u), L(hash3(i, j + 1, k + 1), hash3(i + 1, j + 1, k + 1), u), v), w); }
+  function fbm3(x, y, z) { var s = 0, a = 0.5; for (var o = 0; o < 5; o++) { s += a * vnoise(x, y, z); x *= 2.03; y *= 2.03; z *= 2.03; a *= 0.5; } return s; }
+  KG.fbm3 = fbm3;
+  Mesh.prototype.fractalRock = function (x, y, z, r, seed, tone) {
+    var nu = 9, nv = 6, P = [], C = [], i, j, base = tone || [1.04, 1, 0.95];
+    for (i = 0; i <= nu; i++) for (j = 0; j <= nv; j++) { var th = i / nu * 2 * Math.PI, ph = j / nv * Math.PI, d = [Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)];
+      var k = 0.7 + 0.6 * fbm3(d[0] * 1.7 + seed, d[1] * 1.7, d[2] * 1.7 - seed); P.push([x + d[0] * r * k, y + Math.max(-0.3, d[1]) * r * k * 0.75, z + d[2] * r * k]);
+      var g = 0.48 + 0.2 * fbm3(d[0] * 4 + seed, d[1] * 4, d[2] * 4); C.push([g * base[0], g * base[1], g * base[2]]); }
+    var I = function (i, j) { return i * (nv + 1) + j; };
+    for (i = 0; i < nu; i++) for (j = 0; j < nv; j++) { var a = I(i, j), b = I(i + 1, j), c = I(i + 1, j + 1), dd = I(i, j + 1);
+      this.tri(P[a], P[b], P[c], [C[a], C[b], C[c]]); this.tri(P[a], P[c], P[dd], [C[a], C[c], C[dd]]); }
+    return this;
+  };
   /* a puffy five-point star, the prize in every game */
   Mesh.prototype.star = function (R, depth, col, mat) {
     var pts = []; for (var i = 0; i < 10; i++) { var a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? R * 0.45 : R; pts.push([Math.cos(a) * r, -Math.sin(a) * r]); }
@@ -138,16 +178,18 @@
     'float h2(vec2 p){ p = fract(p*vec2(.1031,.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x); }\n' +
     'float vn2(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }\n' +
     'float fbm(vec2 p, float oct){ float s = 0., a = .5; mat2 m = mat2(1.6,1.2,-1.2,1.6); for(int k=0;k<6;k++){ if(float(k)>=oct) break; s += a*vn2(p); p = m*p + 17.1; a *= .5; } return s; }\n' +
-    'uniform float uTerr;\n' +
+    'uniform float uTerr; uniform vec3 uTerrP;\n' +   /* uTerrP: rock strength, snow line (world y), bump strength */
     'void main(){ if(uHullOn>.5){ o=vec4(uInk,1.); return; }\n' +
     ' vec3 n = normalize(vN); vec3 c = vC.rgb * uTint; float emit = uBaked * vC.a;\n' +
-    ' if(uTerr>0.){ float dist = distance(uEye,vW); vec2 q = vW.xz*uTerr; float oct = clamp(6.5 - log2(1.+dist*.4), 2., 6.);\n' +
+    ' if(uTerr>0.){ float dist = distance(uEye,vW)*uTerr/3.; vec3 g0 = normalize(vN);\n' +
+    '  vec2 q = (abs(g0.y) > .55 ? vW.xz : vec2(dot(vW.xz, normalize(vec2(-g0.z, g0.x)+1e-4)), vW.y*1.4)) * uTerr;\n' +   /* steep faces are textured side-on, so they do not streak */
+    '  float oct = clamp(6.5 - log2(1.+dist*.4), 2., 6.);\n' +
     '  float e = .05, f0 = fbm(q,oct), fx = fbm(q+vec2(e,0),oct), fz = fbm(q+vec2(0,e),oct), amp = smoothstep(45.,3.,dist);\n' +
     '  float rg = 1.-abs(2.*vn2(q*5.3+3.1)-1.), fine = vn2(q*23.)*amp;\n' +   /* a ridged octave for crisp crests, and a speckle that only shows up close */
-    '  n = normalize(n - vec3(fx-f0, 0., fz-f0)/e*amp*.13);\n' +
-    '  float slope = 1.-normalize(vN).y; c *= .66 + .55*f0 + .18*(rg*rg-.4) + .22*(fine-.5*amp);\n' +
-    '  vec3 rock = vec3(.6,.56,.52)*(.8+.22*sin(vW.y*26.+f0*8.)); c = mix(c, rock, smoothstep(.22,.42,slope+(f0-.5)*.25)*.8);\n' +
-    '  c = mix(c, vec3(.96,.97,1.), smoothstep(4.1,4.7,vW.y+(f0-.5)*1.2)*smoothstep(.5,.25,slope)); }\n' +
+    '  n = normalize(n - vec3(fx-f0, 0., fz-f0)/e*amp*.13*uTerrP.z);\n' +
+    '  float slope = 1.-g0.y; c *= .66 + .55*f0 + .18*(rg*rg-.4) + .22*(fine-.5*amp);\n' +
+    '  vec3 rock = vec3(.6,.56,.52)*(.8+.22*sin(vW.y*26.*uTerr/3.+f0*8.)); c = mix(c, rock*mix(vec3(1.),c/max(.001,max(c.r,max(c.g,c.b))),.25), smoothstep(.22,.42,slope+(f0-.5)*.25)*uTerrP.x);\n' +
+    '  c = mix(c, vec3(.96,.97,1.), smoothstep(uTerrP.y,uTerrP.y+.6,vW.y+(f0-.5)*1.2)*smoothstep(.5,.25,slope)); }\n' +
     ' if(uClay>0.){ vec3 q = vO*uClay; float e = .08;\n' +
     '  vec3 g = vec3(vn(q+vec3(e,0,0))-vn(q-vec3(e,0,0)), vn(q+vec3(0,e,0))-vn(q-vec3(0,e,0)), vn(q+vec3(0,0,e))-vn(q-vec3(0,0,e)));\n' +
     '  n = normalize(n - g*1.6); c *= .94 + .1*vn(q*.35); }\n' +
@@ -162,7 +204,7 @@
   KG.GL = function (gl) {
     function sh(t, s) { var x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(x); return x; }
     var prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
-    var U = {}; ['uPV', 'uM', 'uHull', 'uL', 'uEye', 'uFog', 'uTint', 'uInk', 'uFogR', 'uUnlit', 'uAlpha', 'uHullOn', 'uClay', 'uBaked', 'uLamp', 'uGlow', 'uTerr'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    var U = {}; ['uPV', 'uM', 'uHull', 'uL', 'uEye', 'uFog', 'uTint', 'uInk', 'uFogR', 'uUnlit', 'uAlpha', 'uHullOn', 'uClay', 'uBaked', 'uLamp', 'uGlow', 'uTerr', 'uTerrP'].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
     function drawG(g) { if (g.idx) gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, g.first * 2); else gl.drawArrays(gl.TRIANGLES, 0, g.n); }
     var R = {
       Mesh: Mesh,
@@ -201,7 +243,8 @@
       draw: function (g, m, opt) {
         opt = opt || {};
         gl.uniformMatrix4fv(U.uM, false, m); gl.uniform3fv(U.uTint, opt.tint || [1, 1, 1]); gl.uniform1f(U.uUnlit, opt.unlit ? 1 : 0);
-        gl.uniform1f(U.uAlpha, opt.alpha == null ? 1 : opt.alpha); gl.uniform1f(U.uClay, opt.clay == null ? (g.idx ? 9 : 0) : opt.clay); gl.uniform1f(U.uBaked, g.idx ? 1 : 0); gl.uniform1f(U.uGlow, opt.glow ? 1 : 0); gl.uniform1f(U.uTerr, opt.terrain || 0);
+        gl.uniform1f(U.uAlpha, opt.alpha == null ? 1 : opt.alpha); gl.uniform1f(U.uClay, opt.clay == null ? (g.idx ? 9 : 0) : opt.clay); gl.uniform1f(U.uBaked, g.idx ? 1 : 0); gl.uniform1f(U.uGlow, opt.glow ? 1 : 0); var tr = opt.terrain; if (typeof tr === 'number') tr = { f: tr };
+        gl.uniform1f(U.uTerr, tr ? tr.f : 0); if (tr) gl.uniform3f(U.uTerrP, tr.rock == null ? 0.8 : tr.rock, tr.snow == null ? 1e9 : tr.snow, tr.bump == null ? 1 : tr.bump);
         if (opt.alpha != null && opt.alpha < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
         gl.bindVertexArray(g.vao); if (opt.noCull) gl.disable(gl.CULL_FACE);
         gl.uniform1f(U.uHullOn, 0); gl.uniform1f(U.uHull, 0); gl.cullFace(gl.BACK); if (!opt.hullOnly) drawG(g);

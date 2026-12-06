@@ -176,7 +176,7 @@
     for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.06; cam.a[i] += (at[i] - cam.a[i]) * 0.06; }
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.5, 0.75, 1], fog: [0.8, 0.9, 1], fogR: [40, 120], far: 260, light: [0.5, 0.85, 0.6] });
     R.draw(mesh.sky, M4.mul(BG, M4.trs(0, 0, -90)), { unlit: true, glow: true });
-    [[-40, -70, 22], [10, -80, 30], [45, -64, 20], [-14, -50, 12]].forEach(function (q) { R.draw(mesh.hill, M4.mul(BG, M4.trs(q[0], -q[2] * 0.75 - 2, q[1] - 30, 0, q[2] * 1.4, q[2], q[2])), { clay: 1 }); });
+    [[-40, -70, 22], [10, -80, 30], [45, -64, 20], [-14, -50, 12]].forEach(function (q) { R.draw(mesh.hill, M4.mul(BG, M4.trs(q[0], -q[2] * 0.75 - 2, q[1] - 30, 0, q[2] * 1.4, q[2], q[2])), { clay: 1, terrain: { f: 0.4, rock: 0.5 } }); });
     [[-18, 13, -40, 3.2], [16, 17, -46, 4], [3, 22, -55, 3.5], [-30, 22, -60, 4.5]].forEach(function (q, k) { R.draw(mesh.cloud, M4.mul(BG, M4.trs(q[0] + Math.sin(t * 0.1 + k) * 2, q[1], q[2], 0, q[3], q[3] * 0.65, q[3])), { clay: 2, tint: [1.12, 1.12, 1.16] }); });
     R.draw(mesh.knoll, M4.trs(0, -2.2, -1, 0, 9, 2.2, 6), { clay: 2 });
     /* each landing rings the plate: it buzzes, the old sand figure scatters, the next one gathers */

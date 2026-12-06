@@ -183,7 +183,7 @@
     var lit = sim.light * CS;
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: eye, at: at, fov: asp < 1 ? 1.25 : 0.95, sky: [0.03, 0.04, 0.12], fog: [0.03, 0.04, 0.12], fogR: [lit * 1.5, 80], light: [0.3, 0.9, 0.5], lamp: [gx, 0.7, gz, lit], far: 200, pov: true });
     R.draw(mesh.stars, M4.trs(eye[0], 0, eye[2]), { unlit: true, glow: true });
-    R.draw(mesh.ground[fl], M4.id(), { clay: 3 });
+    R.draw(mesh.ground[fl], M4.id(), { clay: 3, terrain: { f: 2, rock: 0 } });
     R.draw(mesh.walls[fl], M4.id(), { clay: 4, outline: 0 });
     /* blue drops of light */
     sim.drops.forEach(function (dc) { if (sim.floor(dc) !== fl) return; var p = W(sim, dc); R.gem(M4.trs(p[0], 0.55 + Math.sin(t * 4 + dc) * 0.1, p[1], t, 0.24), R.gemU(t * 1.4, dc), [0.35, 0.7, 1], [0.85, 0.95, 1.1], { glow: true }); });

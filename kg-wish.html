@@ -126,6 +126,14 @@
     var pad = new M(); pad.cyl(0.6, 0.6, 0.06, [0.25, 0.68, 0.36], null, 22); mesh.pad = R.upload(pad);
     var cl = new M(); [[0, 0, 0, 1], [0.95, -0.15, 0.2, 0.72], [-0.95, -0.2, 0, 0.68], [0.35, 0.42, -0.1, 0.7]].forEach(function (q) { cl.sphere(q[3], [1, 1, 1], M4.trs(q[0], q[1], q[2]), 12, 8); }); mesh.cloud = R.upload(cl);
     var tree = new M(); tree.cyl(0.18, 0.14, 1.4, [0.5, 0.34, 0.2], null, 10); tree.sphere(0.9, [0.3, 0.62, 0.34], M4.trs(0, 1.9, 0), 14, 9); tree.sphere(0.6, [0.36, 0.7, 0.38], M4.trs(0.5, 1.6, 0.3), 12, 8); mesh.tree = R.upload(tree);
+    /* a wood of Lie-flow conifers (kg-gl.js lieTree) round the back and sides of the lawn and up the
+       hills, never in front, where they would hide the pond */
+    var wood = new M(), rr = KG.rng(4242), HILLS = [[-34, -48, 16], [8, -58, 22], [38, -44, 15]];
+    for (var k = 0; k < 260; k++) { var a = rr.range(-Math.PI * 0.95, -Math.PI * 0.05) + (rr() < 0.25 ? rr.range(-0.5, 0.5) : 0), r = rr.range(15, 46), x = Math.cos(a) * r * 1.2, z = Math.sin(a) * r;
+      if (z > 1) continue; var v = rr(); wood.lieTree(x, 0, z, rr.range(1.8, 3.4), [0.12 + v * 0.08, 0.36 + v * 0.12, 0.2 + v * 0.05], rr); }
+    HILLS.forEach(function (q) { for (var k2 = 0; k2 < 40; k2++) { var u = rr.range(-0.8, 0.8), w2 = rr.range(-0.8, 0.8); if (u * u + w2 * w2 > 0.64) continue;
+      var y = -q[2] * 0.7 + q[2] * Math.sqrt(1 - u * u - w2 * w2), v2 = rr(); wood.lieTree(q[0] + u * q[2] * 1.5, y, q[1] + w2 * q[2], rr.range(2.4, 4), [0.1 + v2 * 0.06, 0.32 + v2 * 0.1, 0.2 + v2 * 0.05], rr); } });
+    mesh.wood = R.upload(wood);
   }
   function pos(sim, i) { var c = i % sim.cols, r = Math.floor(i / sim.cols); return [(c - (sim.cols - 1) / 2) * S, (r - (sim.rows - 1) / 2) * S]; }
   function digits(n, x, y, z, s, tint, yaw) { var str = String(n), w = 0.62 * s; for (var i = 0; i < str.length; i++) { var g = clay['glyph_' + str[i]]; if (g) R.draw(g, M4.trs(x + (i - (str.length - 1) / 2) * w, y, z, yaw || 0, s), { outline: 0.025, tint: tint }); } }
@@ -150,8 +158,9 @@
     for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.08; cam.a[i] += (at[i] - cam.a[i]) * 0.08; }
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.6, 0.78, 0.98], fog: [0.92, 0.88, 0.86], fogR: [40, 110], far: 220, light: [0.45, 0.85, 0.5] });
     R.draw(mesh.sky, M4.trs(0, 0, -70), { unlit: true, glow: true });
-    R.draw(mesh.lawn, M4.trs(0, 0, 0), { clay: 1.5 });
-    [[-34, -48, 16], [8, -58, 22], [38, -44, 15]].forEach(function (q) { R.draw(mesh.hill, M4.trs(q[0], -q[2] * 0.7, q[1], 0, q[2] * 1.5, q[2], q[2]), { clay: 1 }); });
+    R.draw(mesh.lawn, M4.trs(0, 0, 0), { clay: 1.5, terrain: { f: 1, rock: 0 } });
+    [[-34, -48, 16], [8, -58, 22], [38, -44, 15]].forEach(function (q) { R.draw(mesh.hill, M4.trs(q[0], -q[2] * 0.7, q[1], 0, q[2] * 1.5, q[2], q[2]), { clay: 1, terrain: { f: 0.3, rock: 0.5 } }); });
+    R.draw(mesh.wood, M4.id(), { clay: 0 });
     [[-22, 13, -40, 3.4], [18, 16, -46, 4], [2, 21, -52, 3.6]].forEach(function (q, k) { R.draw(mesh.cloud, M4.trs(q[0] + Math.sin(t * 0.1 + k) * 2, q[1], q[2], 0, q[3], q[3] * 0.65, q[3]), { clay: 2, tint: [1.12, 1.1, 1.12] }); });
     [[-1, -1], [1, -1], [-1.2, 0.3], [1.25, 0.2]].forEach(function (q, k) { R.draw(mesh.tree, M4.trs(q[0] * (PR + 2.4), 0, q[1] * (PR * 0.6 + 1.5) - 1, k, 1.2), { clay: 2, outline: 0.03 }); });
     /* the pond: a stone rim, the water, rocks around */

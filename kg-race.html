@@ -259,6 +259,15 @@
       var bl = new Mesh(); bl.sphere(1, [0.6, 0.85, 1], null, 16, 10); mesh.bubble = R.upload(bl); }
     deco = []; var rng = KG.rng(3);
     for (var dI = 0; dI < 70; dI++) { var p2 = sim.at(rng() * sim.LEN), side = rng() < 0.5 ? -1 : 1, off = side * (hw + rng.range(6, 30)); deco.push({ x: p2.x + p2.tz * -off, z: p2.z + p2.tx * off, k: rng() < 0.3 ? 'lolly' : 'tree', s: rng.range(0.8, 1.3), yaw: rng() * 6 }); }
+    /* pine woods in the meadow (kg-gl.js lieTree: each tree one tier and its Lie flow), in clumps,
+       well back from the road so they frame the course without hiding it */
+    var smp = [], x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (var s2 = 0; s2 < sim.LEN; s2 += 3) { var pp = sim.at(s2); smp.push(pp); x0 = Math.min(x0, pp.x); x1 = Math.max(x1, pp.x); z0 = Math.min(z0, pp.z); z1 = Math.max(z1, pp.z); }
+    var woods = new Mesh(), clr = hw + 16;
+    for (var cI = 0; cI < 34; cI++) { var cx = rng.range(x0 - 90, x1 + 90), cz = rng.range(z0 - 90, z1 + 90), n2 = 8 + rng.int(18);
+      for (var tI = 0; tI < n2; tI++) { var tx = cx + rng.gauss() * 9, tz = cz + rng.gauss() * 9, ok = true;
+        for (var q = 0; q < smp.length && ok; q++) { var dx = smp[q].x - tx, dz = smp[q].z - tz; if (dx * dx + dz * dz < clr * clr) ok = false; }
+        if (!ok) continue; var v = rng(); woods.lieTree(tx, -0.1, tz, rng.range(6, 12), [0.11 + v * 0.08, 0.38 + v * 0.14, 0.2 + v * 0.06], rng); } }
+    mesh.woods = R.upload(woods);
     built = sim;
   }
   function draw(gl, sim, view) {
@@ -274,9 +283,10 @@
     for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.1; cam.a[i] += (at[i] - cam.a[i]) * 0.2; }
     var fov = 1.05 + (m.boost > 0 ? 0.15 : 0);
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: fov, sky: [0.5, 0.78, 1], fog: [0.78, 0.9, 1], fogR: [60, 260], far: 600, light: [0.4, 0.9, 0.3] });
-    R.draw(mesh.ground, M4.trs(30, -0.1, 60), {});
-    [[-200, 300, 90], [150, 330, 70], [380, 120, 80], [-320, -80, 100], [60, -260, 85], [300, -200, 60]].forEach(function (h) { R.draw(mesh.hill, M4.trs(h[0], -10, h[1], 0, h[2], h[2] * 0.7, h[2]), {}); });
+    R.draw(mesh.ground, M4.trs(30, -0.1, 60), { terrain: { f: 0.18, rock: 0 } });
+    [[-200, 300, 90], [150, 330, 70], [380, 120, 80], [-320, -80, 100], [60, -260, 85], [300, -200, 60]].forEach(function (h) { R.draw(mesh.hill, M4.trs(h[0], -10, h[1], 0, h[2], h[2] * 0.7, h[2]), { terrain: { f: 0.08, rock: 0.6 } }); });
     R.draw(mesh.road, M4.id(), { noCull: true });
+    if (mesh.woods) R.draw(mesh.woods, M4.id(), { clay: 0 });
     R.draw(mesh.loop, M4.id(), { noCull: true, outline: 0 });
     deco.forEach(function (o) { var cm = clay[o.k]; R.draw(cm || (o.k === 'tree' ? mesh.tree : mesh.lolly), M4.trs(o.x, 0, o.z, o.yaw, o.s * (cm ? 1.3 : 1)), { outline: cm ? 0.05 : 0.06 }); });
     [[40, 50, 60], [-60, 45, 150], [120, 55, -40]].forEach(function (b, j) { R.draw(mesh.balloon, M4.trs(b[0] + Math.sin(t * 0.2 + j) * 10, b[1], b[2]), { outline: 0.1, tint: [[1, 1, 1], [0.6, 1.2, 1.5], [1.4, 0.7, 1.4]][j] }); });

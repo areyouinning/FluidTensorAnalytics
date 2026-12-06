@@ -309,39 +309,11 @@
      and clear of the spaces, a few times taller than life so a giant can see them.
      Above the trees, boulders: a sphere pushed in and out by fractal noise (five octaves, each half
      as strong and twice as fine), so each is a different lumpy rock. ---------- */
-  function hash3(x, y, z) { var s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
-  function vnoise(x, y, z) { var i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = x - i, v = y - j, w = z - k; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
-    function L(a, b, t) { return a + (b - a) * t; }
-    return L(L(L(hash3(i, j, k), hash3(i + 1, j, k), u), L(hash3(i, j + 1, k), hash3(i + 1, j + 1, k), u), v), L(L(hash3(i, j, k + 1), hash3(i + 1, j, k + 1), u), L(hash3(i, j + 1, k + 1), hash3(i + 1, j + 1, k + 1), u), v), w); }
-  function fbm3(x, y, z) { var s = 0, a = 0.5; for (var o = 0; o < 5; o++) { s += a * vnoise(x, y, z); x *= 2.03; y *= 2.03; z *= 2.03; a *= 0.5; } return s; }
   function plantForest(sat) {
-    var w = GR.w, h = GR.h, rng = KG.rng(20261205), F = new R.Mesh(), B = new R.Mesh(), trees = 0, rocks = 0, GOLD = Math.PI * (3 - Math.sqrt(5));
+    var w = GR.w, h = GR.h, rng = KG.rng(20261205), F = new R.Mesh(), B = new R.Mesh(), trees = 0, rocks = 0;
     function clear(x, z, r) { for (var s = 0; s < SPW.length; s++) { var dx = SPW[s][0] - x, dz = SPW[s][2] - z; if (dx * dx + dz * dz < r * r) return false; } return true; }
-    /* one tier: a five-sided cone, apex up, lit as a cone; its underside is never seen */
-    function tier(cx, cy, cz, r, ht, rot, col, tip) {
-      for (var k = 0; k < 5; k++) { var a = rot + k / 5 * 2 * Math.PI, b = rot + (k + 1) / 5 * 2 * Math.PI, m = (a + b) / 2, sl = r / ht;
-        var nA = [Math.cos(a), sl, Math.sin(a)], nB = [Math.cos(b), sl, Math.sin(b)], nM = [Math.cos(m), sl, Math.sin(m)];
-        F.tri([cx, cy + ht, cz], [cx + Math.cos(b) * r, cy, cz + Math.sin(b) * r], [cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r], [tip, col, col], nM, nB, nA); }
-    }
-    function tree(x, y, z, H, col) {
-      var sigma = -0.36 - rng() * 0.12, omega = GOLD + (rng() - 0.5) * 0.3, r0 = H * (0.36 + rng() * 0.08), h0 = H * 0.42, base = H * 0.16, apex = y + H;
-      var trunk = [0.38, 0.26, 0.17]; for (var k = 0; k < 3; k++) { var a = k / 3 * 2 * Math.PI, b = (k + 1) / 3 * 2 * Math.PI, rr = H * 0.035;
-        F.tri([x + Math.cos(a) * rr, y + base + 0.01, z + Math.sin(a) * rr], [x + Math.cos(b) * rr, y + base + 0.01, z + Math.sin(b) * rr], [x + Math.cos(b) * rr, y - 0.03, z + Math.sin(b) * rr], trunk);
-        F.tri([x + Math.cos(a) * rr, y + base + 0.01, z + Math.sin(a) * rr], [x + Math.cos(b) * rr, y - 0.03, z + Math.sin(b) * rr], [x + Math.cos(a) * rr, y - 0.03, z + Math.sin(a) * rr], trunk); }
-      var tip = [Math.min(1, col[0] * 1.5 + 0.05), Math.min(1, col[1] * 1.35 + 0.05), Math.min(1, col[2] * 1.3)];
-      for (var t = 0; t < 4; t++) {   /* exp(tX) applied to tier 0: scale e^(sigma t) toward the apex, turn omega t */
-        var s = Math.exp(sigma * t * 1.6), cy = apex - (apex - (y + base)) * s;
-        tier(x, cy, z, r0 * s, h0 * s, omega * t, col, tip); }
-    }
-    function boulder(x, y, z, r, seed) {
-      var nu = 9, nv = 6, P = [], C = [];
-      for (var i = 0; i <= nu; i++) for (var j = 0; j <= nv; j++) { var th = i / nu * 2 * Math.PI, ph = j / nv * Math.PI, d = [Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)];
-        var k = 0.7 + 0.6 * fbm3(d[0] * 1.7 + seed, d[1] * 1.7, d[2] * 1.7 - seed); P.push([x + d[0] * r * k, y + Math.max(-0.3, d[1]) * r * k * 0.75, z + d[2] * r * k]);
-        var g = 0.48 + 0.2 * fbm3(d[0] * 4 + seed, d[1] * 4, d[2] * 4); C.push([g * 1.04, g, g * 0.95]); }
-      var I = function (i, j) { return i * (nv + 1) + j; };
-      for (i = 0; i < nu; i++) for (j = 0; j < nv; j++) { var a = I(i, j), b = I(i + 1, j), c = I(i + 1, j + 1), dd = I(i, j + 1);
-        B.tri(P[a], P[b], P[c], [C[a], C[b], C[c]]); B.tri(P[a], P[c], P[dd], [C[a], C[c], C[dd]]); }
-    }
+    function tree(x, y, z, H, col) { F.lieTree(x, y, z, H, col, rng); }   /* kg-gl.js: one tier and its Lie flow */
+    function boulder(x, y, z, r, seed) { B.fractalRock(x, y, z, r, seed); }
     /* how forested each cell looks, then one scale so the tree budget is spread over the whole map
        (a cap hit partway through the scan would put every tree along the north edge) */
     var PR = new Float32Array(w * h), sum = 0, MAXT = 6000;
@@ -407,7 +379,7 @@
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: e, at: [e[0] + fw[0] * 5, e[1] + fw[1] * 5, e[2] + fw[2] * 5], fov: asp < 1 ? 1.15 : 0.85, sky: [0.45, 0.72, 0.98], fog: [0.8, 0.88, 0.96], fogR: [18, 80], far: 300, light: [0.45, 0.75, 0.5], pov: true });
     [[-20, 10, -14], [14, 11, -8], [2, 9, 12], [26, 10, 10], [-30, 12, 6]].forEach(function (c, k) { R.draw(mesh.cloud, M4.trs(c[0] + Math.sin(t * 0.05 + k) * 3, c[1], c[2], k, 2.2), { tint: [1.1, 1.1, 1.15] }); });
     R.draw(mesh.plain, M4.id(), { clay: 1, terrain: 3 });
-    R.draw(mesh.ground, M4.id(), { clay: 1.5, terrain: 3 });
+    R.draw(mesh.ground, M4.id(), { clay: 1.5, terrain: { f: 3, snow: 4.1 } });   /* snow from about 3,650 m */
     if (mesh.forest) { R.draw(mesh.forest, M4.id(), { clay: 0 }); R.draw(mesh.rocks, M4.id(), { clay: 4 }); }
     R.draw(mesh.trail, M4.id(), { unlit: true, tint: [1, 1, 1] });
     for (var s = 0; s < n; s++) { var sp = SPW[s], ty = sim.BOARD[s], cpad = PADC[ty];
@@ -458,7 +430,7 @@
     moveCam([0, 5.6, D], [0, 5.0, 0], 1);
     R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.5, 0.8, 1], fog: [0.9, 0.9, 1], fogR: [60, 160], far: 300, light: [0.4, 0.8, 0.6] });
     if (m.kind === 'catch') {
-      R.draw(mesh.skyCatch, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.id(), { clay: 1.5 });
+      R.draw(mesh.skyCatch, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.id(), { clay: 1.5, terrain: { f: 1, rock: 0 } });
       [-7.6, -2.4, 2.8, 7.6].forEach(function (x, k) { if (clay.palm) R.draw(clay.palm, M4.trs(x * 1.3 - 0.9, 0, -9, 0.3 + k, 2.2), { outline: 0.04 }); });
       m.fruit.forEach(function (f) { R.draw(clay['fruit' + f.k] || mesh.ball, M4.mul(M4.trs(X(f.x), Y(f.y) - 0.8, 0, f.spin, 1.7), M4.rotZ(Math.sin(f.spin) * 0.3)), { outline: 0.02 }); R.blob(X(f.x), 0.02, 0, 0.4, 0.15); });
       var sx = (m.bw / 50) / 1.7; R.blob(X(m.bx), 0.02, 0.3, sx * 0.9, 0.3);
@@ -475,7 +447,7 @@
     }
     if (m.kind === 'draw') {
       var u = m.sub, go = u.go && u.over <= 0;
-      R.draw(mesh.skyDraw, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.trs(0, -0.6, 0), { tint: [0.55, 0.42, 0.8], clay: 1.5 }); R.draw(mesh.stage, M4.trs(0, 0, 0), { clay: 3 });
+      R.draw(mesh.skyDraw, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.trs(0, -0.6, 0), { tint: [0.55, 0.42, 0.8], clay: 1.5, terrain: { f: 1, rock: 0 } }); R.draw(mesh.stage, M4.trs(0, 0, 0), { clay: 3 });
       for (var i = 0; i < 4; i++) { var x = X(160 + i * 227), jump = u.over > 0 && m.flash === i ? Math.abs(Math.sin(t * 10)) * 0.6 : 0;
         R.draw(clay['pal' + i] || mesh.ball, M4.trs(x, jump, 0.5, Math.sin(t * 1.5 + i) * 0.1, (i === 0 ? 2.1 : 1.8) * (clay.pal0 ? 1 : 0.4)), { outline: 0.03, tint: i === 0 && u.early ? [1.2, 0.8, 0.8] : clay.pal0 ? [1, 1, 1] : BAL[i] });
         if (u.over > 0 && m.flash === i) R.draw(clay.star || mesh.ball, M4.trs(x, 3.6, 0.5, t * 4, 1.4), { glow: true, outline: 0.02 }); }
