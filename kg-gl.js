@@ -3,6 +3,26 @@
    from a few primitives and uploaded once. */
 (function () {
   var KG = window.KG;
+  /* The player's own view (KG.viewAdj, set by the kit's camera tray): turn, tilt and zoom on top of
+     whatever camera the game chose. A third-person camera swings around the point it looks at; a
+     first-person one (o.pov) turns its head and zooms by narrowing the lens. Taps unproject through
+     the same matrix, so aiming still lands where the finger is. */
+  function adjust(o) {
+    var v = KG.viewAdj; if (!v || (!v.yaw && !v.pitch && v.zoom === 1)) return o;
+    var e = o.eye, a = o.at, q = {}; for (var k in o) q[k] = o[k];
+    var dx = e[0] - a[0], dy = e[1] - a[1], dz = e[2] - a[2], r = Math.hypot(dx, dy, dz) || 1;
+    var yaw = Math.atan2(dx, dz) + v.yaw, el = Math.asin(Math.max(-1, Math.min(1, dy / r)));
+    if (o.pov) {   /* look direction is at - eye */
+      el = Math.max(-1.1, Math.min(1.1, -el + v.pitch)); yaw = yaw + Math.PI;
+      q.at = [e[0] + Math.sin(yaw) * Math.cos(el) * r, e[1] + Math.sin(el) * r, e[2] + Math.cos(yaw) * Math.cos(el) * r];
+      q.fov = Math.max(0.35, Math.min(1.9, (o.fov || 1) * Math.sqrt(v.zoom)));
+    } else {
+      el = Math.max(Math.min(el, 0.04), Math.min(Math.max(el, 1.5), el + v.pitch)); r *= v.zoom;
+      q.eye = [a[0] + Math.sin(yaw) * Math.cos(el) * r, a[1] + Math.sin(el) * r, a[2] + Math.cos(yaw) * Math.cos(el) * r];
+      if (o.far) q.far = o.far * Math.max(1, v.zoom);
+    }
+    return q;
+  }
   var M4 = {
     id: function () { return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; },
     mul: function (a, b) { var o = new Array(16); for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) { var s = 0; for (var k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; },
@@ -150,7 +170,8 @@
         [m.p, m.n, m.c].forEach(function (arr, i) { var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 0, 0); });
         gl.bindVertexArray(null); return { vao: vao, n: m.p.length / 3 };
       },
-      frame: function (o) { /* o: {w,h,eye,at,fov,sky,fog,fogR,light} */
+      frame: function (o) { /* o: {w,h,eye,at,fov,sky,fog,fogR,light,pov} */
+        o = adjust(o);
         gl.viewport(0, 0, o.w, o.h); var s = o.sky || [0.55, 0.8, 1];
         gl.clearColor(s[0], s[1], s[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.useProgram(prog);

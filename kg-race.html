@@ -312,7 +312,7 @@
   var DOTC = ['#2F7BFF', '#8B5CF6', '#22B45E', '#FF7A1A'];
   function courseMap(c, sim, view) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); if (sim.idle) return;
     var P = sim.PTS, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
-    var S = Math.round(Math.min(c.canvas.width, c.canvas.height) * 0.26), pad = S * 0.1, sc = (S - 2 * pad) / Math.max(x1 - x0, z1 - z0), ox = c.canvas.width - S - 12 * view.dpr, oy = 80 * view.dpr;
+    var S = Math.round(Math.min(c.canvas.width, c.canvas.height) * 0.26), pad = S * 0.1, sc = (S - 2 * pad) / Math.max(x1 - x0, z1 - z0), ox = c.canvas.width - S - 12 * view.dpr, oy = 128 * view.dpr;   /* below the camera button */
     function X(x) { return ox + S - pad - (x - x0) * sc; } function Y(z) { return oy + pad + (z1 - z) * sc; }   /* seen from above, matching the camera's left and right */
     c.fillStyle = 'rgba(255,248,236,.82)'; c.beginPath(); c.roundRect(ox, oy, S, S, S * 0.14); c.fill();
     c.lineJoin = 'round'; [[S * 0.07, '#0E1B2B'], [S * 0.045, '#DBBD8C']].forEach(function (st) { c.lineWidth = st[0]; c.strokeStyle = st[1]; c.beginPath(); P.forEach(function (p, i) { if (i) c.lineTo(X(p[0]), Y(p[1])); else c.moveTo(X(p[0]), Y(p[1])); }); c.closePath(); c.stroke(); });

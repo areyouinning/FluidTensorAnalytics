@@ -37,6 +37,7 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 // ---------------- the kit: end cards, and each page's how-to-play button ----------------
 whole.push('You did it! Level up!', 'You did it!', 'So close! Try again!');
+range(1, 10).forEach(n => pieced.push('Level ' + n + '!'));   // a level picked on a card
 for (const f of fs.readdirSync(ROOT).filter(f => /^kg-.*\.html$/.test(f))) {
   const html = fs.readFileSync(path.join(ROOT, f), 'utf8'), boot = html.slice(html.lastIndexOf('KG.boot('));
   const m = boot.match(/\bsay: '((?:[^'\\]|\\.)*)'/) || boot.match(/\bhow: '((?:[^'\\]|\\.)*)'/);

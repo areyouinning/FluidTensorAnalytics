@@ -181,7 +181,7 @@
     var bob = sim.move < 1 ? Math.sin(sim.move * Math.PI) * 0.06 : Math.sin(t * 2) * 0.02;
     var eye = [gx - hx * 0.85, 0.72 + bob + rise, gz - hz * 0.85], at = [eye[0] + hx * 4, eye[1] - 0.25, eye[2] + hz * 4];
     var lit = sim.light * CS;
-    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: eye, at: at, fov: asp < 1 ? 1.25 : 0.95, sky: [0.03, 0.04, 0.12], fog: [0.03, 0.04, 0.12], fogR: [lit * 1.5, 80], light: [0.3, 0.9, 0.5], lamp: [gx, 0.7, gz, lit], far: 200 });
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: eye, at: at, fov: asp < 1 ? 1.25 : 0.95, sky: [0.03, 0.04, 0.12], fog: [0.03, 0.04, 0.12], fogR: [lit * 1.5, 80], light: [0.3, 0.9, 0.5], lamp: [gx, 0.7, gz, lit], far: 200, pov: true });
     R.draw(mesh.stars, M4.trs(eye[0], 0, eye[2]), { unlit: true, glow: true });
     R.draw(mesh.ground[fl], M4.id(), { clay: 3 });
     R.draw(mesh.walls[fl], M4.id(), { clay: 4, outline: 0 });
@@ -205,7 +205,7 @@
   /* the 2D layer: the map of this floor, the floor dots, Glim's lantern bar, and the updraft's flash */
   function overlay(c, sim, view, gx, gz, yaw, fl, flash, t) {
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-    var n = sim.n, NN = n * n, S = Math.min(160, view.w * 0.34), cs = S / n, mx = view.w - S - 12, my = 64;
+    var n = sim.n, NN = n * n, S = Math.min(160, view.w * 0.34), cs = S / n, mx = view.w - S - 12, my = 126;   /* below the camera button */
     c.fillStyle = 'rgba(8,12,30,.72)'; c.beginPath(); c.roundRect(mx - 6, my - 6, S + 12, S + 12, 12); c.fill();
     for (var r = 0; r < NN; r++) { var cc = r + fl * NN; if (!sim.seen[cc] && !sim.showMap) continue;
       var x = mx + (r % n) * cs, y = my + ((r / n) | 0) * cs, b = sim.open[cc];
@@ -234,7 +234,7 @@
     '<circle cx="40" cy="30" r="2" fill="#fff"/><circle cx="210" cy="22" r="2" fill="#fff"/><circle cx="200" cy="100" r="4" fill="#FFF08C"/><circle cx="64" cy="112" r="3" fill="#FFF08C"/></svg>';
 
   KG.boot({
-    id: 'maze', title: 'Firefly Maze', bg: '#0D1636', controls: 'dpad', webgl: true, overlay: true, art: art,
+    id: 'maze', title: 'Firefly Maze', bg: '#0D1636', controls: 'dpad', webgl: true, view: 'glance', overlay: true, art: art,
     how: 'You are Glim the firefly! Up flies forward, left and right turn, down turns around. Find the glowing jar before the lantern runs out. Golden updrafts carry you up to the next floor.',
     make: G.make, draw: draw,
     hud: function (sim) { return [{ icon: 'clock', text: Math.ceil(sim.lamp) }]; },

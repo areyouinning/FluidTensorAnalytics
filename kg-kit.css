@@ -45,8 +45,12 @@ body { font-family: var(--font); color: var(--kg-ink); display: flex; flex-direc
 .kg-card p { margin: 6px 0 14px; font-size: clamp(18px, 3.6vw, 24px); line-height: 1.35; }
 .kg-card .art { width: min(260px, 60vw); height: auto; display: block; margin: 0 auto; }
 .kg-card .row { display: flex; gap: 14px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-.kg-card .lvlrow { display: flex; justify-content: center; gap: 6px; margin: 4px 0 10px; }
-.kg-card .lvlrow i { width: 22px; height: 22px; border-radius: 50%; background: rgba(14, 27, 43, .12); }
+.kg-card .lvlrow { display: flex; justify-content: center; gap: 0; margin: 4px 0 10px; }
+.kg-card .lvlrow button { appearance: none; border: 0; background: none; padding: 0; width: min(44px, 8.6vw); height: 44px; display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
+.kg-card .lvlrow button:hover i:not(.on) { background: rgba(255, 194, 26, .45); }
+.kg-card .lvlrow button:focus-visible { outline: 3px solid var(--kg-blue); outline-offset: -2px; }
+.kg-card .lvlrow button[aria-current] i { box-shadow: 0 0 0 3px var(--kg-orange), inset 0 -3px 0 rgba(0, 0, 0, .15); }
+.kg-card .lvlrow i { width: 22px; height: 22px; border-radius: 50%; background: rgba(14, 27, 43, .12); display: block; transition: background .15s; }
 .kg-card .lvlrow i.on { background: var(--kg-gold); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .15); }
 .kg-card .lvlrow i.new { animation: kg-pulse 1s ease-in-out 3; }
 .kg-card .how { display: flex; gap: 12px; justify-content: center; margin: 6px 0 8px; }
@@ -70,5 +74,15 @@ body { font-family: var(--font); color: var(--kg-ink); display: flex; flex-direc
 .kg-steer { left: 0; right: 0; height: 120px; }
 .kg-steer button { width: 120px; height: 110px; border-radius: 34px; }
 .kg-steer .l { left: 14px; } .kg-steer .r { right: 14px; }
+/* your own view: a camera button under the level pill; its tray opens to the left */
+.kg-cam { position: absolute; z-index: 4; top: 64px; right: 10px; display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 8px; }
+.kg-cam button { appearance: none; border: 0; cursor: pointer; width: 52px; height: 52px; border-radius: 18px; background: rgba(255, 248, 236, .88); box-shadow: 0 4px 0 rgba(14, 27, 43, .25); display: grid; place-items: center; touch-action: none; padding: 0; }
+.kg-cam button svg { width: 30px; height: 30px; }
+.kg-cam button.on, .kg-cam .kg-cambtn.open { background: var(--kg-gold); transform: translateY(2px); box-shadow: 0 2px 0 rgba(14, 27, 43, .25); }
+.kg-cam button:focus-visible { outline: 3px solid var(--kg-blue); outline-offset: 2px; }
+.kg-cambtn { position: relative; }
+.kg-cambtn.moved::after { content: ''; position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--kg-orange); }
+.kg-tray { display: grid; grid-template-columns: repeat(4, 52px); gap: 8px; }
+.kg-tray[hidden] { display: none; }
 .kg-confetti { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .kg-card { animation: none; } .kg-card .lvlrow i.new { animation: none; outline: 3px solid var(--kg-orange); } }

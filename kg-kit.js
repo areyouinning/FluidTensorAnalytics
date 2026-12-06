@@ -17,7 +17,15 @@
     flag: '<svg viewBox="0 0 24 24"><path d="M5 21V3" stroke="#0E1B2B" stroke-width="2.6" stroke-linecap="round"/><path d="M6 4h12l-3 4 3 4H6z" fill="#22B45E"/></svg>',
     trophy: '<svg viewBox="0 0 24 24"><path d="M7 3h10v5a5 5 0 0 1-10 0z" fill="#FFC21A"/><path d="M7 5H4a3 3 0 0 0 3 4M17 5h3a3 3 0 0 1-3 4" fill="none" stroke="#E08A00" stroke-width="2"/><rect x="10.5" y="12" width="3" height="5" fill="#E08A00"/><rect x="7" y="17" width="10" height="4" rx="1.5" fill="#8B5CF6"/></svg>',
     up: '<svg viewBox="0 0 24 24"><path d="M12 5 4 15h16z" fill="#0E1B2B" stroke="#0E1B2B" stroke-width="2" stroke-linejoin="round"/></svg>',
-    jump: '<svg viewBox="0 0 24 24"><path d="M12 3 5 11h4v8h6v-8h4z" fill="#0E1B2B" stroke="#0E1B2B" stroke-width="1.5" stroke-linejoin="round"/></svg>'
+    jump: '<svg viewBox="0 0 24 24"><path d="M12 3 5 11h4v8h6v-8h4z" fill="#0E1B2B" stroke="#0E1B2B" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+    cam: '<svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="13" rx="3" fill="#0E1B2B"/><path d="M8 7l1.6-2.5h4.8L16 7z" fill="#0E1B2B"/><circle cx="12" cy="13.5" r="4.2" fill="#FFF8EC"/><circle cx="12" cy="13.5" r="2.2" fill="#2F7BFF"/></svg>',
+    turnL: '<svg viewBox="0 0 24 24" fill="none" stroke="#0E1B2B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14a7 5 0 1 1-7-5h3"/><path d="M12.5 5.5 15.5 9l-3 3.5"/></svg>',
+    turnR: '<svg viewBox="0 0 24 24" style="transform:scaleX(-1)" fill="none" stroke="#0E1B2B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14a7 5 0 1 1-7-5h3"/><path d="M12.5 5.5 15.5 9l-3 3.5"/></svg>',
+    tiltU: '<svg viewBox="0 0 24 24" fill="none" stroke="#0E1B2B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20h14"/><path d="M12 16V5M7.5 9.5 12 5l4.5 4.5"/></svg>',
+    tiltD: '<svg viewBox="0 0 24 24" fill="none" stroke="#0E1B2B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14"/><path d="M12 8v11M7.5 14.5 12 19l4.5-4.5"/></svg>',
+    zoomIn: '<svg viewBox="0 0 24 24" fill="none" stroke="#0E1B2B" stroke-width="2.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20M7.5 10.5h6M10.5 7.5v6"/></svg>',
+    zoomOut: '<svg viewBox="0 0 24 24" fill="none" stroke="#0E1B2B" stroke-width="2.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20M7.5 10.5h6"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" fill="none" stroke="#0E1B2B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/><circle cx="12" cy="12" r="2" fill="#0E1B2B"/></svg>'
   };
   KG.ICON = ICON;
   function rot(svg, deg) { return svg.replace('<svg ', '<svg style="transform:rotate(' + deg + 'deg)" '); }
@@ -72,7 +80,13 @@
   function loadDial(id) { try { var s = JSON.parse(localStorage.getItem('kg:' + id)); if (s && typeof s.d === 'number') return s; } catch (e) {} return KG.newDial(); }
   function saveDial(id, dial) { try { localStorage.setItem('kg:' + id, JSON.stringify(dial)); } catch (e) {} }
   KG.loadDial = loadDial;
-  function lvlDots(d, cls, bumped) { var L = KG.level(d), o = ''; for (var i = 1; i <= 10; i++) o += '<i class="' + (i <= L ? 'on' : '') + (bumped && i === L ? ' new' : '') + '"></i>'; return '<div class="' + cls + '" aria-label="Level ' + L + ' of 10">' + o + '</div>'; }
+  /* the level dots on a card are buttons: tap one to play at that level */
+  function lvlDots(d, cls, bumped) { var L = KG.level(d), o = '';
+    for (var i = 1; i <= 10; i++) o += '<button data-lvl="' + i + '" aria-label="Play level ' + i + '"' + (i === L ? ' aria-current="true"' : '') + '><i class="' + (i <= L ? 'on' : '') + (bumped && i === L ? ' new' : '') + '"></i></button>';
+    return '<div class="' + cls + '" role="group" aria-label="Level ' + L + ' of 10. Tap a dot to pick a level.">' + o + '</div>'; }
+  /* a picked level: the dial jumps there, and its steps start mid-sized, so one loss moves it about
+     a level and a win a fraction of one; the staircase carries on from there */
+  KG.pickLevel = function (dial, L) { dial.d = (L - 1) / 9; dial.n = Math.max(dial.n, 6); dial.picked = L; return dial; };
 
   /* ---------- confetti ---------- */
   function confetti(stage) {
@@ -172,8 +186,76 @@
     }
     resize(); if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else addEventListener('resize', resize);
 
+    /* ---------- your own view: a camera button opens a tray to turn, tilt and zoom (hold to keep
+       going), remembered per game. Also: mouse wheel zooms, right-drag turns and tilts, two fingers
+       pinch to zoom and drag to turn. kg-gl.js applies KG.viewAdj on top of the game's camera. ---------- */
+    var VKEY = 'kg:view:' + cfg.id, vw = { yaw: 0, pitch: 0, zoom: 1 };
+    try { var sv = JSON.parse(localStorage.getItem(VKEY)); if (sv && isFinite(sv.yaw) && isFinite(sv.pitch) && sv.zoom > 0) vw = sv; } catch (e) {}
+    KG.viewAdj = vw;
+    function vclamp() { vw.yaw = Math.atan2(Math.sin(vw.yaw), Math.cos(vw.yaw)); vw.pitch = KG.clamp(vw.pitch, -1.2, 1.2); vw.zoom = KG.clamp(vw.zoom, 0.45, 1.8); }
+    var vsaveT = 0; function vsave() { clearTimeout(vsaveT); vsaveT = setTimeout(function () { try { localStorage.setItem(VKEY, JSON.stringify(vw)); } catch (e) {} }, 300); markCam(); }
+    function vreset() { vw.yaw = 0; vw.pitch = 0; vw.zoom = 1; vsave(); }
+    var hold = { yaw: 0, pitch: 0, zoom: 0 };   /* rates while a tray button or key is held */
+    var camBox = null, camBtn = null;
+    if (cfg.webgl && cfg.view !== false) {
+      camBox = document.createElement('div'); camBox.className = 'kg-cam';
+      camBtn = document.createElement('button'); camBtn.className = 'kg-cambtn'; camBtn.innerHTML = ICON.cam; camBtn.setAttribute('aria-label', 'Move the camera'); camBtn.setAttribute('aria-expanded', 'false');
+      var tray = document.createElement('div'); tray.className = 'kg-tray'; tray.hidden = true;
+      [['turnL', 'Turn left', 'yaw', -1.3], ['turnR', 'Turn right', 'yaw', 1.3], ['zoomIn', 'Zoom in', 'zoom', -0.9], ['reset', 'Back to the start view'],
+       ['tiltU', 'Look from higher', 'pitch', 0.7], ['tiltD', 'Look from lower', 'pitch', -0.7], ['zoomOut', 'Zoom out', 'zoom', 0.9]].forEach(function (s) {
+        var b = document.createElement('button'); b.innerHTML = ICON[s[0]]; b.setAttribute('aria-label', s[1]); b.className = s[0];
+        if (!s[2]) { b.onclick = function () { vreset(); KG.play('pop'); }; }
+        else {
+          b.addEventListener('pointerdown', function (e) { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} b.classList.add('on'); hold[s[2]] = s[3];
+            if (s[2] === 'zoom') vw.zoom *= Math.exp(s[3] * 0.12); else vw[s[2]] += s[3] * 0.08; vclamp(); });   /* a quick tap still nudges */
+          var up = function () { b.classList.remove('on'); hold[s[2]] = 0; vsave(); };
+          b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+          b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (s[2] === 'zoom') vw.zoom *= Math.exp(s[3] * 0.25); else vw[s[2]] += s[3] * 0.2; vclamp(); vsave(); } });
+        }
+        tray.appendChild(b);
+      });
+      camBtn.onclick = function () { tray.hidden = !tray.hidden; camBtn.setAttribute('aria-expanded', String(!tray.hidden)); camBtn.classList.toggle('open', !tray.hidden); };
+      camBox.append(camBtn, tray); stage.appendChild(camBox);
+    }
+    function markCam() { if (camBtn) camBtn.classList.toggle('moved', !!(vw.yaw || vw.pitch || vw.zoom !== 1)); }
+    markCam();
+    /* cfg.view 'glance' (first-person games): turning and tilting are a look around that eases back
+       to straight ahead once let go, so the arrows always walk the way you face; zoom stays */
+    var glance = cfg.view === 'glance'; if (glance) { vw.yaw = 0; vw.pitch = 0; }
+    function viewTick(dt) {
+      if (glance && !gest) { var k = Math.exp(-dt / 0.7); if (!hold.yaw) vw.yaw *= k; if (!hold.pitch) vw.pitch *= k; if (Math.abs(vw.yaw) < 1e-3) vw.yaw = 0; if (Math.abs(vw.pitch) < 1e-3) vw.pitch = 0; }
+      if (!hold.yaw && !hold.pitch && !hold.zoom) return;
+      vw.yaw += hold.yaw * dt; vw.pitch += hold.pitch * dt; vw.zoom *= Math.exp(hold.zoom * dt); vclamp();
+    }
+    var VKEYS = { KeyQ: ['yaw', -1.3], KeyE: ['yaw', 1.3], KeyR: ['pitch', 0.7], KeyF: ['pitch', -0.7], Equal: ['zoom', -0.9], NumpadAdd: ['zoom', -0.9], Minus: ['zoom', 0.9], NumpadSubtract: ['zoom', 0.9] };
+    if (camBox) {
+      addEventListener('keydown', function (e) { if (e.repeat) return; var k = VKEYS[e.code]; if (k) { hold[k[0]] = k[1]; e.preventDefault(); } else if (e.code === 'Digit0' || e.code === 'Numpad0') vreset(); });
+      addEventListener('keyup', function (e) { var k = VKEYS[e.code]; if (k) { hold[k[0]] = 0; vsave(); } });
+      canvas.addEventListener('wheel', function (e) { e.preventDefault(); vw.zoom *= Math.exp(KG.clamp(e.deltaY, -120, 120) * 0.0015); vclamp(); vsave(); }, { passive: false });
+      canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    }
+    /* drags that move the view: a right mouse button, or a second finger on the screen */
+    var ptrs = {}, gest = null;
+    function gestState() { var ids = Object.keys(ptrs), a = ptrs[ids[0]], b = ptrs[ids[1]] || a; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; }
+    if (camBox) {
+      canvas.addEventListener('pointerdown', function (e) {
+        ptrs[e.pointerId] = { x: e.clientX, y: e.clientY, right: e.button === 2 };
+        var n = Object.keys(ptrs).length;
+        if (e.button === 2 || n >= 2) { gest = gestState(); input.st.tap = null; input.st.fire = false; }
+      }, true);
+      canvas.addEventListener('pointermove', function (e) {
+        if (!ptrs[e.pointerId]) return; ptrs[e.pointerId].x = e.clientX; ptrs[e.pointerId].y = e.clientY;
+        if (!gest) return; var g = gestState(), sc = 2.4 / Math.max(300, Math.min(view.w, view.h));
+        vw.yaw -= (g.x - gest.x) * sc * 1.4; vw.pitch += (g.y - gest.y) * sc;
+        if (gest.d > 30 && g.d > 30) vw.zoom *= gest.d / g.d;
+        gest = g; vclamp();
+      });
+      var lift = function (e) { if (!ptrs[e.pointerId]) return; delete ptrs[e.pointerId]; if (gest) { vsave(); if (!Object.keys(ptrs).length) gest = null; else gest = gestState(); } };
+      addEventListener('pointerup', lift); addEventListener('pointercancel', lift);   /* on the window: a finger may lift off the canvas */
+    }
+
     canvas.addEventListener('pointerdown', function (e) {
-      if (!running) return; audio();
+      if (!running || gest) return; audio();
       var r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
       input.st.tap = cfg.toSim ? cfg.toSim(px, py, view, sim) : { x: px, y: py };
       if (cfg.pointer) cfg.pointer(input.st.tap, sim);
@@ -192,6 +274,13 @@
     function wire() {
       over.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { audio(); start(); }; });
       over.querySelectorAll('[data-say]').forEach(function (b) { b.onclick = function () { audio(); KG.say(cfg.say || cfg.how); }; });
+      over.querySelectorAll('[data-lvl]').forEach(function (b) { b.onclick = function () {
+        audio(); var L = +b.getAttribute('data-lvl'); KG.pickLevel(dial, L); saveDial(cfg.id, dial);
+        over.querySelectorAll('[data-lvl]').forEach(function (o) { var k = +o.getAttribute('data-lvl'); o.firstChild.className = k <= L ? 'on' : ''; if (k === L) o.setAttribute('aria-current', 'true'); else o.removeAttribute('aria-current'); });
+        var row = over.querySelector('.lvlrow'); if (row) row.setAttribute('aria-label', 'Level ' + L + ' of 10. Tap a dot to pick a level.');
+        KG.play('coin', L - 1); KG.say('Level ' + L + '!'); lastHud = '';
+        if (!running) { sim = cfg.make(dial.d, seed); sim.idle = true; if (cfg.onStart) cfg.onStart(sim, ctx, view); }   /* the world behind the card shows the new level */
+      }; });
     }
     var homeBtn = '<a class="kg-btn light round" href="/kiddos-games.html" aria-label="All games">' + ICON.home + '</a>';
     function startCard() {
@@ -222,7 +311,7 @@
     var acc = 0, last = performance.now(), paused = false;
     document.addEventListener('visibilitychange', function () { paused = document.hidden; last = performance.now(); });
     function frame(now) {
-      var dt = Math.min(0.1, (now - last) / 1000); last = now;
+      var dt = Math.min(0.1, (now - last) / 1000); last = now; viewTick(dt);
       if (running && !paused) {
         acc += dt;
         while (acc >= KG.DT) {
@@ -241,7 +330,7 @@
     if (cfg.onStart) cfg.onStart(sim, ctx, view);
     startCard(); drawHud();
     requestAnimationFrame(frame);
-    window.GAME = { cfg: cfg, get sim() { return sim; }, dial: dial, start: start, input: input };
+    window.GAME = { cfg: cfg, get sim() { return sim; }, dial: dial, start: start, input: input, view: vw };
   };
 })();
 

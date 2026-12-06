@@ -1,6 +1,6 @@
 # Kiddo's Games evaluation
 
-Run 2026-12-05T05:40:52.933Z, 60 rounds per point, 40 adaptive children x 40 rounds.
+Run 2026-12-06T02:28:46.100Z, 60 rounds per point, 40 adaptive children x 40 rounds.
 Columns of P(win|d) are d = 0.0 ... 1.0. adaptive = win rate over rounds 11-40 with the live dial.
 
 ## wish

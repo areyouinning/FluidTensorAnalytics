@@ -335,7 +335,7 @@
     var dx = look[0] - pov.e[0], dz = look[2] - pov.e[2], wy = Math.atan2(dx, dz), wp = KG.clamp(Math.atan2(look[1] - pov.e[1], Math.hypot(dx, dz)), -0.45, 0.3) - 0.06;
     pov.yaw += Math.atan2(Math.sin(wy - pov.yaw), Math.cos(wy - pov.yaw)) * 0.07; pov.pitch += (wp - pov.pitch) * 0.07;
     var fw = [Math.sin(pov.yaw) * Math.cos(pov.pitch), Math.sin(pov.pitch), Math.cos(pov.yaw) * Math.cos(pov.pitch)], e = pov.e;
-    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: e, at: [e[0] + fw[0] * 5, e[1] + fw[1] * 5, e[2] + fw[2] * 5], fov: asp < 1 ? 1.15 : 0.85, sky: [0.45, 0.72, 0.98], fog: [0.8, 0.88, 0.96], fogR: [18, 80], far: 300, light: [0.45, 0.75, 0.5] });
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: e, at: [e[0] + fw[0] * 5, e[1] + fw[1] * 5, e[2] + fw[2] * 5], fov: asp < 1 ? 1.15 : 0.85, sky: [0.45, 0.72, 0.98], fog: [0.8, 0.88, 0.96], fogR: [18, 80], far: 300, light: [0.45, 0.75, 0.5], pov: true });
     [[-20, 10, -14], [14, 11, -8], [2, 9, 12], [26, 10, 10], [-30, 12, 6]].forEach(function (c, k) { R.draw(mesh.cloud, M4.trs(c[0] + Math.sin(t * 0.05 + k) * 3, c[1], c[2], k, 2.2), { tint: [1.1, 1.1, 1.15] }); });
     R.draw(mesh.plain, M4.id(), { clay: 1 });
     R.draw(mesh.ground, M4.id(), { clay: 1.5 });
@@ -375,7 +375,7 @@
     for (var k in TOWNAT) { var sp = SPW[k], pr = R.project([sp[0], sp[1] + 2.9, sp[2]]); if (pr[2] <= 0.5 || pr[2] > 60 || pr[0] < -0.1 || pr[0] > 1.1) continue;
       var x = pr[0] * view.w, y = pr[1] * view.h, tw = c.measureText(TOWNAT[k]).width + 16; c.globalAlpha = KG.clamp(1.4 - pr[2] / 50, 0.35, 1);
       c.fillStyle = 'rgba(255,248,236,.92)'; c.beginPath(); c.roundRect(x - tw / 2, y - 22, tw, 26, 13); c.fill(); c.fillStyle = '#0E1B2B'; c.fillText(TOWNAT[k], x, y - 4); c.globalAlpha = 1; }
-    var S = Math.min(180, view.w * 0.36), Hm = S * GR.h * GR.kz / (GR.w * GR.kx), mx = view.w - S - 10, my = 64;
+    var S = Math.min(180, view.w * 0.36), Hm = S * GR.h * GR.kz / (GR.w * GR.kx), mx = view.w - S - 10, my = 126;   /* below the camera button */
     c.fillStyle = 'rgba(255,248,236,.92)'; c.beginPath(); c.roundRect(mx - 4, my - 4, S + 8, Hm + 8, 10); c.fill(); c.drawImage(mapImg, mx, my, S, Hm);
     function M2(p) { return [mx + (p[0] / (GR.w * GR.kx) + 0.5) * S, my + (p[2] / (GR.h * GR.kz) + 0.5) * Hm]; }
     c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 2; c.setLineDash([3, 3]); c.beginPath(); SPW.forEach(function (p, i) { var q = M2(p); if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.closePath(); c.stroke(); c.setLineDash([]);
@@ -445,7 +445,7 @@
   var lastPhase = null, lastSub = null, lastT = 0;
   var game = null;
   KG.boot({
-    id: 'party', title: 'Party Island', bg: '#1D7FD1', controls: 'tap', webgl: true, overlay: true, art: art,
+    id: 'party', title: 'Party Island', bg: '#1D7FD1', controls: 'tap', webgl: true, view: 'glance', overlay: true, art: art,
     how: 'Roll the die and take giant hops across the real Clear Creek mountains, from Golden to Georgetown and back. Win the mini-games. Most stars wins!',
     make: function (d, seed) { var s = G.make(d, seed); lastPhase = null; game = s; return s; },
     draw: function (gl, sim, view) {
