@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("fta-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What makes the golden ratio golden? | FluidTA</title>
+<meta name="description" content="Cut a line so the whole is to the long part as the long part is to the short, and you get φ = 1.618…. Build the golden rectangle from a square, grow its spiral, make whole numbers from its powers, and find three golden rectangles inside every Dive In orb.">
+<link rel="stylesheet" href="/fta.css">
+<script src="/fta.js" defer></script>
+</head>
+<body data-tab="design">
+<main id="main" class="article">
+  <a class="crumb" href="/design.html">Design</a>
+  <h1>What makes the golden ratio golden?</h1>
+  <p class="lede" style="margin-top:14px">Cut a line into two unequal pieces so that the whole is to the longer piece as the longer piece is to the shorter. There is exactly one way to do it, and the ratio it makes, φ = 1.6180339…, turns up in squares, pentagons, sunflowers and the orbs of Dive In.</p>
+
+  <h2>One cut, one ratio</h2>
+  <p>Call the longer piece 1 and the whole φ. The rule “whole : long = long : short” says φ : 1 = 1 : (φ − 1), so φ² = φ + 1. The positive solution is φ = (1 + √5)/2. It has two odd habits: its square is itself plus one (2.618… = 1.618… + 1), and its reciprocal is itself minus one (0.618… = 1.618… − 1). The Greeks called a three-term chain like this, where the middle term ties the other two together, a <b>continuous proportion</b>, and Plato thought it the strongest bond in nature.</p>
+
+  <h2>From a square</h2>
+  <figure class="fig" data-diagram="goldrect"><figcaption>Step through the construction. Each square cut off leaves a smaller golden rectangle, and the quarter circles join into the golden spiral.</figcaption></figure>
+  <p>A compass is enough. Swing the diagonal from the middle of a square’s base down to the base line, and the square stretches into a rectangle whose sides are φ and 1. Remove a square from a golden rectangle and the piece left over is golden again, smaller by a factor of φ, forever. The arcs drawn through the squares make a <b>logarithmic spiral</b>: zoom in on it and it looks the same, because each quarter turn shrinks it by the same factor. Shells, horns and the arms of galaxies grow along spirals of this kind, though not usually with exactly this ratio.</p>
+
+  <h2>Whole numbers out of irrational ones</h2>
+  <p>φ is irrational, yet its powers hide whole numbers. Add φⁿ and (−1/φ)ⁿ, and the endless decimals cancel exactly, leaving a <b>Lucas number</b>: 2, 1, 3, 4, 7, 11, 18, 29, 47, … Each is the sum of the two before it, like the Fibonacci numbers, which come from the same powers in a slightly different way.</p>
+  <figure class="fig" data-diagram="lucas"><figcaption>Slide n. For odd n the small part is subtracted, for even n it is added; either way the decimals vanish.</figcaption></figure>
+  <p>The same ratio sets the golden angle, 360°/φ² ≈ 137.5°, which packs the seeds of a <a href="/sunflower.html">sunflower</a>; the Lucas numbers give the rarer 99.5° pattern.</p>
+
+  <h2>Inside every orb</h2>
+  <p>In a regular pentagon, each diagonal is φ times a side, and the five diagonals cut each other in golden ratios too. Pentagons make the dodecahedron, and its dual, the icosahedron, holds a hidden surprise: its twelve corners are the corners of three golden rectangles, set at right angles to each other.</p>
+  <figure class="fig" data-diagram="icosa"><figcaption>Three rectangles, each 2 by 2φ, in the three planes. Their 12 corners are an icosahedron’s; drag to turn it.</figcaption></figure>
+  <p>Every orb in <a href="/dive.html">Dive In</a> breathes between these two golden solids: the icosahedron, coloured by section, and the dodecahedron, coloured by topic.</p>
+
+  <p class="credit">The constructions and the Lucas-number identity are classical; <i>Designa: Technical Secrets of the Traditional Visual Arts</i> (Wooden Books) sets them out on pages 300–321. The icosahedron’s golden rectangles go back to Luca Pacioli’s <i>De divina proportione</i> (1509), illustrated by Leonardo da Vinci.</p>
+  <a data-next></a>
+</main>
+</body>
+</html>
