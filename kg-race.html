@@ -267,6 +267,9 @@
       for (var tI = 0; tI < n2; tI++) { var tx = cx + rng.gauss() * 9, tz = cz + rng.gauss() * 9, ok = true;
         for (var q = 0; q < smp.length && ok; q++) { var dx = smp[q].x - tx, dz = smp[q].z - tz; if (dx * dx + dz * dz < clr * clr) ok = false; }
         if (!ok) continue; var v = rng(); woods.lieTree(tx, -0.1, tz, rng.range(6, 12), [0.11 + v * 0.08, 0.38 + v * 0.14, 0.2 + v * 0.06], rng); } }
+    for (var fI = 0; fI < 40; fI++) { var fx = rng.range(x0 - 60, x1 + 60), fz = rng.range(z0 - 60, z1 + 60), fok = true;   /* golden-angle flower patches (kg-gl.js flowerPatch) */
+      for (var q2 = 0; q2 < smp.length && fok; q2++) { var dx2 = smp[q2].x - fx, dz2 = smp[q2].z - fz; if (dx2 * dx2 + dz2 * dz2 < (hw + 5) * (hw + 5)) fok = false; }
+      if (fok) woods.flowerPatch(fx, -0.1, fz, rng.range(5, 8), 13, rng); }
     mesh.woods = R.upload(woods);
     built = sim;
   }

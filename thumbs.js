@@ -22,6 +22,13 @@
   }
 
   window.FTA_THUMBS = {
+    onecord: function () {
+      /* two cords of different colours, and a star */
+      var o = '<rect x="80" y="25" width="160" height="130" rx="10" fill="none" stroke="' + S + '" stroke-width="1.5" opacity=".5"/>';
+      o += '<path d="M100 60 C130 20 190 20 220 60 C250 100 190 160 160 120 C130 80 70 100 100 60Z" fill="none" stroke="' + O + '" stroke-width="10"/>';
+      o += '<path d="M100 120 C130 160 190 160 220 120" fill="none" stroke="' + B + '" stroke-width="10" stroke-linecap="round"/>';
+      return o + '<path d="M262 40l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z" fill="var(--gold, #d6a43a)"/>';
+    },
     knot: function () {
       /* a simple two-cord plait inside a frame */
       var o = '', d1 = 'M110 40 C150 40 170 60 160 90 C150 120 170 140 210 140', d2 = 'M110 140 C150 140 170 120 160 90 C150 60 170 40 210 40';

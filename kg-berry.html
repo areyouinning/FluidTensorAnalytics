@@ -172,6 +172,8 @@
       if (Math.abs(x2) < W / 2 + 1.6 && Math.abs(z2) < H / 2 + 1.6) continue; if (z2 > H / 2 - 1) continue;
       var v = rr(); wood.lieTree(x2, -0.8, z2, rr.range(1.6, 3.2), [0.07 + v * 0.06, 0.24 + v * 0.1, 0.2 + v * 0.06], rr); }
     for (k = 0; k < 14; k++) { var a2 = rr() * Math.PI * 2, r2 = rr.range(W / 2 + 2, RR + 6), x3 = Math.cos(a2) * r2, z3 = Math.sin(a2) * r2 * 0.85; if (Math.abs(x3) < W / 2 + 1.6 && Math.abs(z3) < H / 2 + 1.6) continue; wood.fractalRock(x3, -0.8, z3, rr.range(0.3, 0.7), rr() * 40, [0.8, 0.78, 0.95]); }
+    for (k = 0; k < 9; k++) { var a4 = rr.range(-Math.PI * 1.1, Math.PI * 0.1), r4 = rr.range(W / 2 + 3, RR + 4), x4 = Math.cos(a4) * r4, z4 = Math.sin(a4) * r4 * 0.85;   /* golden-angle flower patches (kg-gl.js flowerPatch) */
+      if ((Math.abs(x4) < W / 2 + 2.5 && Math.abs(z4) < H / 2 + 2.5) || z4 > H / 2 - 1) continue; wood.flowerPatch(x4, -0.8, z4, rr.range(1.6, 2.6), 8, rr); }
     mesh.wood = R.upload(wood);
     var stand = new R.Mesh(); stand.sphere(0.5, [0.33, 0.62, 0.3], null, 10, 6, 0.4); mesh.hedge = R.upload(stand);
     var berry = new R.Mesh(); berry.sphere(0.2, [0.9, 0.2, 0.3], null, 10, 6); mesh.berry = R.upload(berry);

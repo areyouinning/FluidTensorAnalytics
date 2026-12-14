@@ -128,6 +128,30 @@
     }
     return this;
   };
+  /* a flower whose seed head is packed the sunflower's way: seed k sits k golden angles round and
+     √k out (Vogel), so the disk fills with no gaps and shows Fibonacci spirals; 13 petals, also set a
+     golden angle apart. r is the petal radius. About 50 triangles. See /sunflower.html. */
+  Mesh.prototype.goldenFlower = function (x, y, z, r, petal, disk, stem) {
+    var F = this, up = [0, 1, 0], h = y + (stem == null ? r * 2.2 : stem), g = [0.22, 0.5, 0.24], w = r * 0.08;
+    F.tri([x - w, y, z], [x + w, y, z], [x + w, h, z], g); F.tri([x - w, y, z], [x + w, h, z], [x - w, h, z], g);
+    F.tri([x, y, z - w], [x, y, z + w], [x, h, z + w], g); F.tri([x, y, z - w], [x, h, z + w], [x, h, z - w], g);
+    for (var p = 0; p < 13; p++) { var a = p * GOLD, b = a + 0.32, c = a - 0.32, R0 = r * 0.42, R1 = r;
+      F.tri([x + Math.cos(b) * R0, h, z + Math.sin(b) * R0], [x + Math.cos(a) * R1, h + r * 0.05, z + Math.sin(a) * R1], [x + Math.cos(c) * R0, h, z + Math.sin(c) * R0], petal, up, up, up); }   /* wound like the seeds, so both face up */
+    var n = 34, sd = r * 0.07;
+    for (var k = 1; k <= n; k++) { var t = k * GOLD, q = r * 0.44 * Math.sqrt(k / n), sx = x + Math.cos(t) * q, sz = z + Math.sin(t) * q, f = 0.85 + 0.3 * (k % 2);
+      var col = [disk[0] * f, disk[1] * f, disk[2] * f];
+      F.tri([sx, h + 0.01, sz - sd], [sx - sd, h + 0.01, sz + sd * 0.6], [sx + sd, h + 0.01, sz + sd * 0.6], col, up, up, up); }
+    return this;
+  };
+  /* a patch of n flowers, itself laid out by the golden angle (flower k at k golden angles, radius R·√(k/n)),
+     so a meadow is a sunflower drawn large. pal is a list of petal colours. */
+  Mesh.prototype.flowerPatch = function (x, y, z, R, n, rnd, pal) {
+    rnd = rnd || Math.random; pal = pal || [[1, 0.82, 0.2], [1, 0.95, 0.9], [0.95, 0.45, 0.6], [0.7, 0.55, 1]];
+    var col = pal[Math.floor(rnd() * pal.length)];
+    for (var k = 1; k <= n; k++) { var t = k * GOLD, q = R * Math.sqrt(k / n), r = R * (0.2 + rnd() * 0.06);
+      this.goldenFlower(x + Math.cos(t) * q, y, z + Math.sin(t) * q, r, col, [0.45, 0.28, 0.1], r * (1.6 + rnd() * 1.4)); }
+    return this;
+  };
   /* a boulder: a sphere pushed in and out by fractal noise (five octaves, each half as strong and
      twice as fine), so no two are alike. gray is its mid tone. */
   function hash3(x, y, z) { var s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }

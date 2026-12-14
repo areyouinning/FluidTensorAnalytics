@@ -27,6 +27,8 @@ export const LINKS = [
   ['matrix-multiplication', 'tensor-analysis', 'A matrix product is a tensor', 'linked'],
   ['unit-distance', 'matrix-multiplication', 'Open problems AI settled in 2026'],
   ['celtic-knots', 'star-patterns', 'Interlace: patterns woven over and under'],
+  ['onecord', 'celtic-knots', 'The same knots, as a puzzle', 'linked'],
+  ['onecord', 'konigsberg', 'Tracing one path through every crossing'],
   ['sunflower', 'star-patterns', 'Patterns built from one chosen angle'],
   ['sunflower', 'rivers-all-the-way-down', 'Nature’s spirals and branches'],
   ['tsp-forecast', 'tensor-analysis', 'Tours summed with a tensor train', 'linked'],

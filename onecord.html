@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("fta-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>One Cord | FluidTA</title>
+<meta name="description" content="A Celtic knot puzzle: tap between the dots to add or remove breaks until the whole knot is one continuous cord, in as few changes as you can.">
+<link rel="stylesheet" href="/fta.css">
+<script src="/fta.js" defer></script>
+</head>
+<body data-tab="play">
+<main id="main" class="article">
+  <a class="crumb" href="/play.html">Play</a>
+  <h1>One Cord</h1>
+  <p class="lede" style="margin-top:14px">The old knotwork artists liked a knot with no ends: one cord, woven over and under, all the way round and back to where it started. Each level here starts as a tangle of several cords, each in its own colour. Change as few crossings as you can until there is only one.</p>
+  <figure class="fig" data-diagram="onecord"><figcaption>Tap between two dots to cycle that crossing: a crossing, a break one way, a break the other way. A change is any crossing left different from how the level began. Match par to earn a star.</figcaption></figure>
+  <h2>How it works</h2>
+  <p>A break is a short wall the cord cannot cross, so it turns back instead. Removing a break lets two runs of cord cross again; adding one makes them turn. Every change cuts or joins cords where they meet, so the trick is to find the places where two different colours run side by side. A plain knot with no inner breaks has as many cords as the greatest common divisor of its width and height, so a 4 × 4 knot starts with four.</p>
+  <p>Par is the fewest changes that work, found by checking every possibility when the levels were made. To learn the method behind the knots, see <a href="/celtic-knots.html">How do you draw a Celtic knot?</a></p>
+  <a data-next></a>
+</main>
+</body>
+</html>
