@@ -134,6 +134,8 @@
       if (z > 1) continue; var v = rr(); wood.lieTree(x, 0, z, rr.range(1.8, 3.4), [0.12 + v * 0.08, 0.36 + v * 0.12, 0.2 + v * 0.05], rr); }
     HILLS.forEach(function (q) { for (var k2 = 0; k2 < 40; k2++) { var u = rr.range(-0.8, 0.8), w2 = rr.range(-0.8, 0.8); if (u * u + w2 * w2 > 0.64) continue;
       var y = -q[2] * 0.7 + q[2] * Math.sqrt(1 - u * u - w2 * w2), v2 = rr(); wood.lieTree(q[0] + u * q[2] * 1.5, y, q[1] + w2 * q[2], rr.range(2.4, 4), [0.1 + v2 * 0.06, 0.32 + v2 * 0.1, 0.2 + v2 * 0.05], rr); } });
+    for (var k3 = 0; k3 < 10; k3++) { var a3 = rr.range(-Math.PI * 0.95, -Math.PI * 0.05), r3 = rr.range(9, 20);   /* golden-angle flower patches at the lawn's back edge (kg-gl.js flowerPatch) */
+      wood.flowerPatch(Math.cos(a3) * r3 * 1.2, 0, Math.min(-2, Math.sin(a3) * r3), rr.range(1.5, 2.4), 8, rr); }
     mesh.wood = R.upload(wood);
   }
   function pos(sim, i) { var c = i % sim.cols, r = Math.floor(i / sim.cols); return [(c - (sim.cols - 1) / 2) * S, (r - (sim.rows - 1) / 2) * S]; }
