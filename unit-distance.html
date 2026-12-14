@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("fta-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How many pairs can be exactly one apart? | FluidTA</title>
+<meta name="description" content="Erdős asked in 1946 how many pairs of n points can sit exactly one unit apart, and guessed the answer barely beats n. In May 2026 an OpenAI model proved him wrong. Count the pairs yourself, and see how number fields broke the guess.">
+<link rel="stylesheet" href="/fta.css">
+<script src="/fta.js" defer></script>
+<style>
+.status{margin:14px 0 0;padding:12px 14px;border-radius:var(--radius-sm);background:var(--sunk);border-left:4px solid var(--green);font-size:16px}
+blockquote{margin:16px 0;padding:4px 0 4px 16px;border-left:4px solid var(--purple);color:var(--ink-soft);font-style:italic}
+</style>
+</head>
+<body data-tab="explore">
+<main id="main" class="article">
+  <a class="crumb" href="/explore.html">Explore</a>
+  <h1>How many pairs can be exactly one apart?</h1>
+  <p class="lede" style="margin-top:14px">Scatter <i>n</i> points on a flat page and join every pair that is exactly one unit apart. How many pairs can you get? Paul Erdős asked in 1946, and guessed that the answer only barely beats <i>n</i>. For eighty years nobody could prove him right or wrong. In May 2026, a model at OpenAI proved him wrong.</p>
+  <p class="status"><b>Status, December 2026: checked.</b> The model’s proof was verified by Mark Sellke and Mehtaab Sawhney at OpenAI, then re-proved in a shorter form by nine outside mathematicians, among them Noga Alon, Tim Gowers and Melanie Matchett Wood. Will Sawin then sharpened the result.</p>
+
+  <h2>Count the pairs</h2>
+  <p>Points in a square grid with spacing 1 give each point up to four neighbours at distance 1, so about 2 pairs per point. Erdős’s trick was to <b>shrink the grid</b>. Grid points are also separated by longer distances such as √5 (two steps across, one up) or √25 = 5, and some of those lengths occur in many directions at once. Shrink the grid until one of those lengths becomes 1, and every pair at that length becomes a unit pair.</p>
+  <figure class="fig" data-diagram="unitgrid"><figcaption>For each grid size, the length with the most pairs is chosen and shrunk to 1. The orange segment is one unit pair; blue lines are all of them. The counts are exact.</figcaption></figure>
+  <p>The number of pairs per point keeps creeping up as the grid grows, but very slowly. Erdős showed that the best shrinking gives about <i>n</i><sup>1 + c / log log <i>n</i></sup> pairs. The extra power, <i>c</i> / log log <i>n</i>, shrinks toward zero as <i>n</i> grows.</p>
+
+  <h2>Circles through many grid points</h2>
+  <p>Why do some lengths win? A circle around a grid point can pass exactly through many other grid points, and every one of them is then the same distance from the centre. The points on the circle <i>x</i><sup>2</sup> + <i>y</i><sup>2</sup> = <i>m</i> multiply when <i>m</i> is built from primes like 5, 13, 17 and 29, which leave remainder 1 when divided by 4. Each new such prime doubles the count.</p>
+  <figure class="fig" data-diagram="unitcircle"><figcaption>Orange points lie exactly on the circle. Shrink the grid so the circle’s radius is 1, and each of those points is a unit distance from the centre.</figcaption></figure>
+  <p>That count grows, but more slowly than any power of <i>m</i>. That is why Erdős expected the grid to be close to the best possible. He conjectured that the number of unit pairs is at most <i>n</i><sup>1 + o(1)</sup>: no fixed power above 1, however small, could ever be reached. The best upper bound, proved by Spencer, Szemerédi and Trotter in 1984, is about <i>n</i><sup>4/3</sup>. The truth was somewhere between.</p>
+
+  <h2>How the machine broke it</h2>
+  <p>The square grid is the whole-number points of a two-dimensional number system, the Gaussian integers <i>a</i> + <i>bi</i>. The new construction replaces it with the whole numbers of much larger number systems, <b>number fields</b> of growing degree. They form lattices in many dimensions, and one projection flattens them onto the plane. In such a field, enormous numbers of lattice points can have the same projected length. The difficulty is keeping the lattice from spreading out as the dimension grows. The proof does that with <b>infinite class field towers</b>, number fields of unbounded degree whose discriminant stays under control. Their existence follows from a 1964 theorem of Golod and Shafarevich.</p>
+  <p>The model’s chain of thought, quoted by the mathematicians who digested the proof, shows the turn:</p>
+  <blockquote>… in principle all extremal examples can be taken algebraic. But the degree and height of that algebraic realization can be enormous… Maybe that enormous degree is not just an annoyance but a source of possible counterexamples. Number fields deserve a closer look.</blockquote>
+  <p>The result is a sequence of point sets with at least <i>n</i><sup>1 + δ</sup> unit pairs, for a fixed δ &gt; 0. That disproves the conjecture.</p>
+
+  <h2>How big is the gain?</h2>
+  <p>The original proof did not say how big δ is. When the outside mathematicians worked it out in their shorter version, it came to about 6 × 10<sup>−38</sup>: far too small to see, but not zero, and not zero is all a disproof needs. The same day, Will Sawin sharpened every step and got 1.014.</p>
+  <figure class="fig" data-diagram="unitexp"><figcaption>The known exponents on one line. Magnify near 1 to find the gain in the digested version of OpenAI’s proof; at the full view it sits on top of Erdős’s guess.</figcaption></figure>
+  <p>The answer now lies somewhere between <i>n</i><sup>1.014</sup> and <i>n</i><sup>4/3</sup>, and nobody knows where. The same number-field idea has already been turned on other problems. Thomas Bloom, Will Sawin, Carl Schildkraut and Dmitrii Zhelezov used it to disprove the Erdős–Szemerédi sum–product conjecture for the real numbers.</p>
+  <p>Unlike the claimed proofs on <a href="/riemann.html">the Riemann hypothesis</a> and <a href="/eth.html">brute-force search</a>, this one has been read, checked and rewritten by people. It is one of the clearest cases so far of a machine settling an old open problem.</p>
+
+  <p class="credit">Sources: OpenAI, “An OpenAI model has disproved a central conjecture in discrete geometry” (20 May 2026); N. Alon, T. F. Bloom, W. T. Gowers, D. Litt, W. Sawin, A. Shankar, J. Tsimerman, V. Wang and M. Matchett Wood, <a href="https://arxiv.org/abs/2605.20695">“Remarks on the disproof of the unit distance conjecture”</a> (arXiv 2605.20695), which gives the chain-of-thought quotation and δ ≈ 6.24 × 10<sup>−38</sup>; W. Sawin, <a href="https://arxiv.org/abs/2605.20579">“An explicit lower bound for the unit distance problem”</a> (arXiv 2605.20579); T. F. Bloom, W. Sawin, C. Schildkraut and D. Zhelezov, <a href="https://arxiv.org/abs/2605.28781">“The sum-product conjecture is false for real numbers”</a> (arXiv 2605.28781); J. Spencer, E. Szemerédi and W. Trotter, “Unit distances in the Euclidean plane” (1984).</p>
+  <a data-next></a>
+</main>
+</body>
+</html>

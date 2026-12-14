@@ -22,6 +22,28 @@
   }
 
   window.FTA_THUMBS = {
+    unitdist: function () {
+      /* a shrunk grid: every pair at distance √5 joined, so each point has many unit partners */
+      var o = '', s = 26, x0 = 95, y0 = 22, k = 6;
+      [[1, 2], [2, 1], [2, -1], [1, -2]].forEach(function (v, j) {
+        for (var a = 0; a < k; a++) for (var b = 0; b < k; b++) {
+          var a2 = a + v[0], b2 = b + v[1]; if (a2 < 0 || a2 >= k || b2 < 0 || b2 >= k) continue;
+          o += line('M' + (x0 + a * s) + ' ' + (y0 + b * s) + 'L' + (x0 + a2 * s) + ' ' + (y0 + b2 * s), j % 2 ? B : P, 1.4, .55);
+        }
+      });
+      o += line('M' + (x0 + 2 * s) + ' ' + (y0 + 2 * s) + 'L' + (x0 + 3 * s) + ' ' + (y0 + 4 * s), O, 4);
+      for (var a = 0; a < k; a++) for (var b = 0; b < k; b++) o += dot(x0 + a * s, y0 + b * s, 3.5, I);
+      return o;
+    },
+    omega: function () {
+      /* the record for omega stepping down from 3 toward 2.25, with the claimed floor dashed */
+      var Y = function (v) { return 160 - (v - 2) * 140; }, o = '';
+      o += line('M30 ' + Y(2) + 'H300', S, 1.5, .6);
+      o += '<path d="M30 ' + Y(2.25) + 'H300" fill="none" stroke="' + P + '" stroke-width="2" stroke-dasharray="7 5"/>';
+      o += line('M30 ' + Y(3) + 'H62V' + Y(2.807) + 'H118V' + Y(2.522) + 'H150V' + Y(2.376) + 'H272V' + Y(2.258) + 'H284V' + Y(2.25) + 'H300', B, 4);
+      [[62, 2.807], [118, 2.522], [150, 2.376], [272, 2.258]].forEach(function (p) { o += dot(p[0], Y(p[1]), 4.5, B); });
+      return o + dot(284, Y(2.25), 6.5, O);
+    },
     critline: function () {
       /* the critical strip with its line at real part one half, zeros on it, and a proof tree branching beside */
       var o = '<rect x="100" y="8" width="120" height="164" fill="' + B + '" opacity=".12"/>' + line('M160 8V172', P, 3);

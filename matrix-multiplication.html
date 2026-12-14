@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("fta-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How fast can you multiply two matrices? | FluidTA</title>
+<meta name="description" content="Multiplying two n × n matrices the schoolbook way takes n³ steps. Since 1969 the best exponent has crept down from 3 to 2.37. In October 2026 OpenAI cut it to 9/4, and in November claimed 9/4 is exactly right. Try Strassen’s trick and follow the record.">
+<link rel="stylesheet" href="/fta.css">
+<script src="/fta.js" defer></script>
+<style>
+.status{margin:14px 0 0;padding:12px 14px;border-radius:var(--radius-sm);background:var(--sunk);border-left:4px solid var(--gold);font-size:16px}
+.status p{margin:6px 0 0}
+[data-diagram] text.mono{font-family:var(--mono)}
+</style>
+</head>
+<body data-tab="explore">
+<main id="main" class="article">
+  <a class="crumb" href="/explore.html">Explore</a>
+  <h1>How fast can you multiply two matrices?</h1>
+  <p class="lede" style="margin-top:14px">Multiplying two <i>n</i> × <i>n</i> matrices the way school teaches takes <i>n</i><sup>3</sup> multiplications. Since 1969 mathematicians have known how to do better, and the best exponent, called ω (omega), has crept down from 3 to about 2.37. In October 2026, OpenAI cut it to 9/4. In November, it claimed that 9/4 is exactly right, and that no method can ever do better.</p>
+  <div class="status">
+    <b>Status, December 2026: two claims, at two stages.</b>
+    <p><b>ω ≤ 9/4 (October): checked.</b> Rafael Pass gave a second, constructive proof with an explicit algorithm. Levent Doğan, Vladimir Lysikov, Keiya Sakabe and Michael Walter re-proved it over every field and checked it in the Lean proof assistant.</p>
+    <p><b>ω = 9/4 exactly (November 24): claimed, not yet reviewed.</b> A lower bound like this would be one of the biggest results in complexity theory. OpenAI’s Lean formalization covers circuits that never divide.</p>
+  </div>
+
+  <h2>Seven instead of eight</h2>
+  <p>Each entry of a product is a row times a column: for 2 × 2 matrices that is 8 multiplications and 4 additions. In 1969 Volker Strassen found a way to do it with 7 multiplications, at the cost of 18 additions. The saving looks tiny. But the entries can themselves be blocks of matrices, so the trick nests: a 1024 × 1024 product, nested ten times, needs 7<sup>10</sup> block products instead of 8<sup>10</sup>, almost four times fewer. In general that is <i>n</i><sup>log<sub>2</sub> 7</sup> ≈ <i>n</i><sup>2.807</sup> steps instead of <i>n</i><sup>3</sup>.</p>
+  <figure class="fig" data-diagram="strassen"><figcaption>Switch between the schoolbook method and Strassen’s seven products. The answers always agree. Nest it to see the saving grow with the matrix size.</figcaption></figure>
+
+  <h2>A product is a tensor</h2>
+  <p>Matrix multiplication is a <a href="/tensor-analysis.html">tensor</a>: a three-way table saying which entry of <i>A</i> times which entry of <i>B</i> feeds which entry of <i>C</i>. For 2 × 2 matrices it is a 4 × 4 × 4 block with eight 1s in it. Writing that tensor as a sum of seven simple pieces, instead of eight, <i>is</i> Strassen’s algorithm. Finding ω is the same question as asking how few pieces the tensor needs as the matrices grow, its <b>asymptotic rank</b>. If ω were 2, matrices could be multiplied almost as fast as their entries can be read.</p>
+
+  <h2>Fifty-seven years of records</h2>
+  <figure class="fig" data-diagram="omegarace"><figcaption>The best known bound on ω, year by year. Slide back in time to see who held each record.</figcaption></figure>
+  <p>After a burst of progress, Coppersmith and Winograd reached 2.3755 in 1990. Since then every improvement has come from refining the same method, the laser method, on the same family of tensors, and it moved only in the third decimal place. In 2015 Ambainis, Filmus and Le Gall proved a barrier: broad generalizations of that approach can never get below about 2.3078.</p>
+  <p>OpenAI’s preprints went around the barrier. They start from <b>polynomial multiplication</b> instead. A clever identity computes three polynomial products for the price of one, approximately. These identities are combined and amplified until they become a matrix multiplication scheme, and the bookkeeping uses Strassen’s theory of the asymptotic spectrum of tensors. The first preprint reached ω &lt; 2.258, and the next reached ω ≤ 9/4 = 2.25. Pass’s version builds the algorithm explicitly. It still uses only integers, and for every γ &gt; 0 it multiplies <i>n</i> × <i>n</i> matrices in <i>n</i><sup>9/4 + γ</sup> steps, up to a constant factor.</p>
+
+  <h2>Is 9/4 the end?</h2>
+  <p>The November preprint, “The matrix multiplication exponent is nine fourths,” claims the matching lower bound. In its own words: for each <i>n</i> ≥ 2, a formal arithmetic circuit multiplying two <i>n</i> × <i>n</i> matrices “needs at least <i>n</i><sup>9/4</sup>/2 multiplication or division gates. The proof shows that a smaller exponent would compress tensor networks enough to violate a lower bound for testing whether the entries in each of several independent lists are distinct.”</p>
+  <p>If it holds, the decades-old hope that ω = 2 is false, and the question is closed. That is exactly why it needs care. Proving that <em>no</em> algorithm can be fast is far harder than finding one that is, and nothing near this strength had been proved before for general arithmetic circuits. Until experts referee it, read 9/4 as a proved upper bound and a claimed floor.</p>
+
+  <h2>What it changes</h2>
+  <p>Nothing on your laptop, yet. Like most fast-ω methods, these algorithms are <b>galactic</b>: the hidden constants are so large that they only win for matrices far larger than any computer can hold. Real libraries and GPUs use the schoolbook method, sometimes with a level or two of Strassen. The change is to knowledge: the target is no longer 2, and the method that reached 9/4 is new.</p>
+
+  <p class="credit">Sources: OpenAI, “The matrix multiplication exponent is nine fourths” (preprint, 24 November 2026), with its October companion preprints, in the <a href="https://github.com/openai/math">openai/math</a> repository; R. Pass, <a href="https://arxiv.org/abs/2610.28627">“Matrix multiplication from polynomial packings: a constructive proof of ω ≤ 9/4”</a> (arXiv 2610.28627); M. L. Doğan, V. Lysikov, K. Sakabe and M. Walter, <a href="https://arxiv.org/abs/2611.09716">“Tensor value and the 9/4 bound for matrix multiplication”</a> (arXiv 2611.09716); B. Li, <a href="https://arxiv.org/abs/2611.04175">“Semidirect sums of tensors and the matrix multiplication exponent”</a> (arXiv 2611.04175); A. Ambainis, Y. Filmus and F. Le Gall, “Fast matrix multiplication: limitations of the Coppersmith–Winograd method” (2015); V. Strassen, “Gaussian elimination is not optimal” (1969).</p>
+  <a data-next></a>
+</main>
+</body>
+</html>
