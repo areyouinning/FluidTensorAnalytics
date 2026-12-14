@@ -22,6 +22,95 @@
   }
 
   window.FTA_THUMBS = {
+    tensor: function () {
+      var o = dot(36, 90, 9, B) + text(36, 150, '1', 15, S);
+      for (var i = 0; i < 4; i++) o += rect(68, 54 + i * 18, 16, 16, O, 2);
+      o += text(76, 150, '4', 15, S);
+      for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) o += rect(106 + c * 18, 54 + r * 18, 16, 16, P, 2, .35 + (r + c) * .1);
+      o += text(140, 150, '4×4', 15, S);
+      return o + '<g>' + iso(250, 90, 4, 17, function (i, j, f) { return f === 0 ? G : f === 1 ? B : O; }) + '</g>' + text(250, 170, '4×4×4', 15, S);
+    },
+    cube: function () { var R = rng(21), h = [B, 'var(--sunk)', O]; return iso(160, 90, 6, 13.5, function (i, j, f) { return R() > .6 ? O : R() > .4 ? L : B; }); },
+    spaghetti: function () {
+      var R = rng(5), o = '';
+      for (var k = 0; k < 16; k++) { var y = 90, v = 0, d = 'M20 90'; for (var x = 36; x <= 300; x += 16) { v = v * .8 + (R() - .5) * (x / 26); y = Math.max(8, Math.min(172, y + v)); d += 'L' + x + ' ' + y.toFixed(1); } o += line(d, k === 3 ? O : B, k === 3 ? 3 : 1.5, k === 3 ? 1 : .5); }
+      return o + dot(20, 90, 5, I);
+    },
+    spaghetti: function () {
+      var R = rng(5), o = '';
+      for (var k = 0; k < 16; k++) { var y = 90, v = 0, d = 'M20 90'; for (var x = 36; x <= 300; x += 16) { v = v * .8 + (R() - .5) * (x / 26); y = Math.max(8, Math.min(172, y + v)); d += 'L' + x + ' ' + y.toFixed(1); } o += line(d, k === 3 ? O : B, k === 3 ? 3 : 1.5, k === 3 ? 1 : .5); }
+      return o + dot(20, 90, 5, I);
+    },
+    vortex: function () { var o = ''; [[160, 90, 110, 34], [160, 90, 72, 22], [160, 90, 38, 12]].forEach(function (e, k) { o += '<ellipse cx="' + e[0] + '" cy="' + e[1] + '" rx="' + e[2] + '" ry="' + e[3] + '" fill="none" stroke="' + [B, P, O][k] + '" stroke-width="' + (3 + k) + '" transform="rotate(' + (k * 28 - 14) + ' 160 90)"/>'; }); return o + dot(160, 90, 5, I); },
+    stir: function () { var o = ''; for (var k = 0; k < 3; k++) { var d = ''; for (var t = 0; t < 34; t += .3) { var r = 4 + t * 2.3, a = t * .62 + k * 2.09; d += (d ? 'L' : 'M') + (160 + r * Math.cos(a) * 1.5).toFixed(1) + ' ' + (90 + r * Math.sin(a)).toFixed(1); } o += line(d, [B, O, P][k], 2.4, .85); } return o; },
+    barrier: function () { var R = rng(11), o = ''; for (var k = 0; k < 90; k++) { var x = R() * 300 + 10, y = R() * 160 + 10, left = x < 160; if (R() < .22 && y > 80) left = !left; o += dot(x.toFixed(1), y.toFixed(1), 4, left ? B : O, .85); } return o + line('M160 6V70', I, 4); },
+    river: function () {
+      var R = rng(3), o = '';
+      (function go(x, y, a, w, n) { if (n === 0) return; var l = 18 + n * 6, x2 = x + Math.sin(a) * l, y2 = y - Math.cos(a) * l; o += line('M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + x2.toFixed(1) + ' ' + y2.toFixed(1), B, w); go(x2, y2, a - .45 - R() * .25, w * .72, n - 1); go(x2, y2, a + .35 + R() * .3, w * .72, n - 1); })(160, 176, 0, 9, 6);
+      return o;
+    },
+    stir: function () { var o = ''; for (var k = 0; k < 3; k++) { var d = ''; for (var t = 0; t < 34; t += .3) { var r = 4 + t * 2.3, a = t * .62 + k * 2.09; d += (d ? 'L' : 'M') + (160 + r * Math.cos(a) * 1.5).toFixed(1) + ' ' + (90 + r * Math.sin(a)).toFixed(1); } o += line(d, [B, O, P][k], 2.4, .85); } return o; },
+    barrier: function () { var R = rng(11), o = ''; for (var k = 0; k < 90; k++) { var x = R() * 300 + 10, y = R() * 160 + 10, left = x < 160; if (R() < .22 && y > 80) left = !left; o += dot(x.toFixed(1), y.toFixed(1), 4, left ? B : O, .85); } return o + line('M160 6V70', I, 4); },
+    river: function () {
+      var R = rng(3), o = '';
+      (function go(x, y, a, w, n) { if (n === 0) return; var l = 18 + n * 6, x2 = x + Math.sin(a) * l, y2 = y - Math.cos(a) * l; o += line('M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + x2.toFixed(1) + ' ' + y2.toFixed(1), B, w); go(x2, y2, a - .45 - R() * .25, w * .72, n - 1); go(x2, y2, a + .35 + R() * .3, w * .72, n - 1); })(160, 176, 0, 9, 6);
+      return o;
+    },
+    barrier: function () { var R = rng(11), o = ''; for (var k = 0; k < 90; k++) { var x = R() * 300 + 10, y = R() * 160 + 10, left = x < 160; if (R() < .22 && y > 80) left = !left; o += dot(x.toFixed(1), y.toFixed(1), 4, left ? B : O, .85); } return o + line('M160 6V70', I, 4); },
+    river: function () {
+      var R = rng(3), o = '';
+      (function go(x, y, a, w, n) { if (n === 0) return; var l = 18 + n * 6, x2 = x + Math.sin(a) * l, y2 = y - Math.cos(a) * l; o += line('M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + x2.toFixed(1) + ' ' + y2.toFixed(1), B, w); go(x2, y2, a - .45 - R() * .25, w * .72, n - 1); go(x2, y2, a + .35 + R() * .3, w * .72, n - 1); })(160, 176, 0, 9, 6);
+      return o;
+    },
+    river: function () {
+      var R = rng(3), o = '';
+      (function go(x, y, a, w, n) { if (n === 0) return; var l = 18 + n * 6, x2 = x + Math.sin(a) * l, y2 = y - Math.cos(a) * l; o += line('M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + x2.toFixed(1) + ' ' + y2.toFixed(1), B, w); go(x2, y2, a - .45 - R() * .25, w * .72, n - 1); go(x2, y2, a + .35 + R() * .3, w * .72, n - 1); })(160, 176, 0, 9, 6);
+      return o;
+    },
+    rain: function () {
+      var R = rng(17), o = '';
+      for (var c = 0; c < 6; c++) for (var r = 0; r < 2; r++) o += '<path d="M' + (12 + c * 50) + ' ' + (108 + r * 34) + 'h46v30h-46Z" fill="' + (R() > .5 ? B : O) + '" opacity=".55"/>';
+      for (var k = 0; k < 42; k++) { var x = R() * 300 + 10, y = R() * 86 + 6; o += line('M' + x.toFixed(0) + ' ' + y.toFixed(0) + 'v12', R() > .5 ? B : O, 2.4); }
+      return o;
+    },
+    sphere: function () { var R = rng(31), o = '<circle cx="160" cy="90" r="78" fill="none" stroke="' + L + '" stroke-width="2"/>'; for (var k = 0; k < 260; k++) { var r = R() * 76, a = R() * 6.283; o += dot((160 + r * Math.cos(a)).toFixed(1), (90 + r * Math.sin(a)).toFixed(1), 2, r < 30 ? O : B, .85); } return o; },
+    bridges: function () { // Königsberg: a river in two branches round an island, and seven bridges
+      var o = rect(0, 70, 320, 50, B, 0, .35) + '<path d="M222 82H320V108H222Q212 95 222 82Z" fill="var(--sunk)"/><ellipse cx="104" cy="95" rx="66" ry="15" fill="var(--sunk)"/>';
+      [[70, 66, 70, 82], [138, 66, 138, 82], [70, 108, 70, 124], [138, 108, 138, 124], [170, 95, 220, 95], [270, 66, 270, 84], [270, 106, 270, 124]].forEach(function (p, k) { o += line('M' + p[0] + ' ' + p[1] + 'L' + p[2] + ' ' + p[3], k === 4 ? O : I, 7); });
+      return o + text(160, 160, '5 · 3 · 3 · 3', 18, S);
+    },
+    bridges: function () { // Königsberg: a river in two branches round an island, and seven bridges
+      var o = rect(0, 70, 320, 50, B, 0, .35) + '<path d="M222 82H320V108H222Q212 95 222 82Z" fill="var(--sunk)"/><ellipse cx="104" cy="95" rx="66" ry="15" fill="var(--sunk)"/>';
+      [[70, 66, 70, 82], [138, 66, 138, 82], [70, 108, 70, 124], [138, 108, 138, 124], [170, 95, 220, 95], [270, 66, 270, 84], [270, 106, 270, 124]].forEach(function (p, k) { o += line('M' + p[0] + ' ' + p[1] + 'L' + p[2] + ' ' + p[3], k === 4 ? O : I, 7); });
+      return o + text(160, 160, '5 · 3 · 3 · 3', 18, S);
+    },
+    exciton: function () { // seven pigments, an excitation spread over a few of them, and the exit
+      var P = [[70, 60], [150, 40], [230, 100], [170, 140], [100, 160], [40, 120], [140, 90]], o = '';
+      [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [3, 6], [5, 6], [0, 6]].forEach(function (e) { o += line('M' + P[e[0]][0] + ' ' + P[e[0]][1] + 'L' + P[e[1]][0] + ' ' + P[e[1]][1], L, 3); });
+      o += line('M230 100H284', G, 4) + rect(284, 80, 26, 40, G, 6, .8);
+      [18, 12, 8, 4, 3, 6, 10].forEach(function (r, k) { o += dot(P[k][0], P[k][1], 11, 'var(--sunk)') + dot(P[k][0], P[k][1], r * .9, O, .85); });
+      return o;
+    },
+    ladder: function () { // rungs climbing a log scale: Earth, Moon, Sun, a star, a galaxy
+      var o = line('M60 160V20', I, 3), xs = [90, 130, 170, 215, 265], ys = [150, 122, 94, 64, 34], fs = [B, S, 'var(--gold)', O, P], rs = [9, 6, 13, 5, 10], k;
+      for (k = 0; k < 5; k++) { o += line('M54 ' + ys[k] + 'H66', I, 2) + line('M66 ' + ys[k] + 'L' + (xs[k] - rs[k] - 4) + ' ' + ys[k], L, 2) + dot(xs[k], ys[k], rs[k], fs[k]); }
+      return o + text(250, 160, '×1000 a step', 15, S);
+    },
+    imglog: function () { // rings and spokes on the left; their logarithm, a straight grid of stripes, on the right
+      var o = '', k;
+      for (k = 5; k > 0; k--) o += dot(80, 90, k * 14, k % 2 ? B : 'var(--gold)');
+      for (k = 0; k < 6; k++) { var t = k * Math.PI / 6; o += line('M' + (80 - 70 * Math.cos(t)).toFixed(1) + ' ' + (90 - 70 * Math.sin(t)).toFixed(1) + 'L' + (80 + 70 * Math.cos(t)).toFixed(1) + ' ' + (90 + 70 * Math.sin(t)).toFixed(1), W, 2); }
+      o += line('M160 90h22m-8-7 8 7-8 7', S, 3);
+      for (k = 0; k < 5; k++) o += rect(196 + k * 22, 20, 22, 140, k % 2 ? B : 'var(--gold)');
+      for (k = 1; k < 6; k++) o += line('M196 ' + (20 + k * 23.3).toFixed(1) + 'H306', W, 2);
+      return o;
+    },
+    hydrograph: function () { // rain bars falling from the top, and the river's rise and long fall below
+      var o = '', k, d = 'M24 150';
+      for (k = 0; k < 9; k++) { var h = [10, 22, 36, 30, 22, 16, 10, 6, 3][k]; o += rect(40 + k * 12, 20, 9, h, B, 2); }
+      for (k = 0; k <= 60; k++) { var t = k / 60 * 3.2, q = Math.pow(t * Math.exp(1 - t), 3.7); d += 'L' + (24 + k * 4.6).toFixed(1) + ' ' + (150 - 8 - 90 * q).toFixed(1); }
+      return o + line('M24 150H300', L, 2) + line(d, O, 4);
+    },
     onecord: function () {
       /* two cords of different colours, and a star */
       var o = '<rect x="80" y="25" width="160" height="130" rx="10" fill="none" stroke="' + S + '" stroke-width="1.5" opacity=".5"/>';

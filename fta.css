@@ -65,6 +65,12 @@ html[data-embed] .crumb, html[data-embed] [data-next], html[data-embed] .keylink
 .card:active { transform: translateY(0) scale(.99); }
 .card svg.thumb { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--sunk); }
 .card .txt { padding: 12px 16px 16px; }
+/* section motifs (fta.js MOTIFS): thin pattern bands under titles, shelf headings and card pictures */
+.motif { display: block; width: 100%; pointer-events: none; }
+.motif.band { opacity: .6; margin: 10px 0 4px; max-width: var(--measure); }
+.motif.band.small { opacity: .5; margin: -6px 0 12px; max-width: 220px; }
+.motif.edge { opacity: .85; background: var(--sunk); }
+.card.kids .motif.edge { background: transparent; }
 .card b { display: block; font-weight: 600; font-size: 21px; line-height: 1.2; }
 .card span { display: block; margin-top: 6px; font-size: 16px; line-height: 1.4; color: var(--ink-soft); }
 .card.kids { background: var(--gold); color: var(--on-gold); }

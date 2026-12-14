@@ -98,9 +98,54 @@
     body.appendChild(foot);
   }
 
+  /* section motifs: each section has a traditional pattern, drawn as a thin band under page titles, under each
+     home shelf heading and along the foot of every card's picture, in that section's colour (see /design.html) */
+  var MOTIFS = {
+    home: [24, 12, 'var(--blue)', 'M2 8A6 2.6 0 0 0 14 8M5 8A3 1.2 0 0 0 11 8M18 3Q20 6.5 18 7.5Q16 6.5 18 3Z'],   // ripples and a drop
+    explore: [12, 12, 'var(--green)', 'M0 11.5L6 1L12 11.5M-6 1H18'],                                               // a triangle lattice
+    water: [24, 12, 'var(--blue)', 'M0 7Q6 1 12 7T24 7M0 11Q6 5 12 11T24 11'],                                       // waves
+    design: [22, 16, 'var(--gold)', ''],                                                                              // eight-pointed stars (built below)
+    paradox: [20, 12, 'var(--purple)', 'M0 6L5 .5L10 6L5 11.5ZM10 6L15 2.5L20 6L15 9.5Z'],                         // thick and thin rhombs
+    riddles: [24, 12, 'var(--orange)', 'M0 3C6 3 6 9 12 9S18 3 24 3M0 9C6 9 6 3 12 3S18 9 24 9'],                    // a two-strand plait
+    play: [12, 12, 'var(--red)', 'M0 8L6 2L12 8M6 10.5a1 1 0 1 0 .01 0'],                                            // chevrons and dots
+    way: [16, 8, 'var(--green)', 'M0 8A8 8 0 0 1 16 8M3 8A5 5 0 0 1 13 8M6 8A2 2 0 0 1 10 8'],                      // overlapping scales
+    tools: [16, 12, 'var(--ink-soft)', 'M0 11H14V1H4V8H10V5H7']                                                      // a Greek key
+  };
+  (function () { var p = []; for (var k = 0; k < 16; k++) { var a = k * Math.PI / 8, r = k % 2 ? 3 : 7; p.push((8 + r * Math.cos(a)).toFixed(2) + ' ' + (8 + r * Math.sin(a)).toFixed(2)); } MOTIFS.design[3] = 'M' + p.join('L') + 'Z'; })();
+  var made = {};
+  function motifDefs() {   // the holder for the patterns; each pattern is made on first use, at the height it is drawn
+    if (document.getElementById('fta-motifs')) return;
+    var holder = document.createElement('div');
+    holder.innerHTML = '<svg id="fta-motifs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs></defs></svg>';
+    document.body.appendChild(holder.firstChild);
+  }
+  function motif(shelf, h, cls) {
+    var k = MOTIFS[shelf] ? shelf : 'home', m = MOTIFS[k], id = 'm-' + k + '-' + h;
+    if (!made[id]) {   // scaled so one tile is exactly as tall as the band, stroked in the section's colour
+      motifDefs(); made[id] = 1;
+      var sc = h / m[1], NS = 'http://www.w3.org/2000/svg', pat = document.createElementNS(NS, 'pattern'), path = document.createElementNS(NS, 'path');
+      pat.setAttribute('id', id); pat.setAttribute('patternUnits', 'userSpaceOnUse'); pat.setAttribute('width', m[0] * sc); pat.setAttribute('height', h);
+      path.setAttribute('d', m[3]); path.setAttribute('transform', 'scale(' + sc + ')'); path.setAttribute('fill', 'none'); path.setAttribute('stroke-width', 1.3 / sc * Math.max(1, sc * .9));
+      path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round'); path.setAttribute('style', 'stroke:' + m[2]);
+      pat.appendChild(path); document.querySelector('#fta-motifs defs').appendChild(pat);
+    }
+    return '<svg class="motif' + (cls ? ' ' + cls : '') + '" aria-hidden="true" width="100%" height="' + h + '"><rect width="100%" height="' + h + '" fill="url(#' + id + ')"/></svg>';
+  }
+  function isMotif(n) { return n && n.classList && n.classList.contains('motif'); }
+  function motifs() {   // bands under the page title and under each home shelf heading
+    motifDefs();
+    var tab = shelfOf() || 'home', head = document.querySelector('main .page-head') || document.querySelector('main.article h1');
+    if (head && !isMotif(head.nextElementSibling)) head.insertAdjacentHTML('afterend', motif(tab, 12, 'band'));
+    document.querySelectorAll('main .shelf-head').forEach(function (h) {
+      if (isMotif(h.nextElementSibling)) return;
+      var a = h.querySelector('a'), t = a && TABS.find(function (x) { return x.href === a.getAttribute('href'); });
+      h.insertAdjacentHTML('afterend', motif(t ? t.shelf : tab, 9, 'band small'));   // a heading with no section link takes the page's own motif
+    });
+  }
+
   function card(e) {
     var svg = (window.FTA_THUMBS && FTA_THUMBS[e.thumb]) ? FTA_THUMBS[e.thumb]() : '';
-    return '<li><a class="card' + (e.kids ? ' kids' : '') + '" href="' + e.href + '"><svg class="thumb" viewBox="0 0 320 180" aria-hidden="true">' + svg + '</svg><div class="txt"><b>' + esc(e.title) + '</b><span>' + esc(e.blurb) + '</span></div></a></li>';
+    return '<li><a class="card' + (e.kids ? ' kids' : '') + '" href="' + e.href + '"><svg class="thumb" viewBox="0 0 320 180" aria-hidden="true">' + svg + '</svg>' + motif(primaryShelf(e) || 'home', 7, 'edge') + '<div class="txt"><b>' + esc(e.title) + '</b><span>' + esc(e.blurb) + '</span></div></a></li>';
   }
   /* <div data-shelf="play" data-limit="4"> or <div data-topic="fluids"> fills itself from the catalog; data-new sorts newest first; an entry marked hidden is never listed */
   function when(e) { var a = e.added || '9999', u = e.updated || ''; return u > a ? u : a; }
@@ -164,7 +209,7 @@
   function init() {
     if (embed) {   // no top bar, tab bar, footer or slim guest bar: just the page, for an iframe or LMS launch
       if (guest) return;   // a standalone page renders itself; nothing to strip
-      Promise.all([load('catalog.js'), load('thumbs.js')]).then(function () { chips(); shelves(); next(); }, function () {});
+      Promise.all([load('catalog.js'), load('thumbs.js')]).then(function () { motifDefs(); chips(); shelves(); next(); }, function () {});
       diagrams();
       return;
     }
@@ -181,7 +226,7 @@
         var s = shelfOf(), a = TABS.findIndex(function (t) { return t.shelf === s; });
         if (a >= 0) document.querySelectorAll('.tabs a')[a].setAttribute('aria-current', 'page');
       }
-      chips(); shelves(); next();
+      motifs(); chips(); shelves(); next();
     });
     diagrams();
   }
