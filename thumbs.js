@@ -111,6 +111,13 @@
       for (k = 0; k <= 60; k++) { var t = k / 60 * 3.2, q = Math.pow(t * Math.exp(1 - t), 3.7); d += 'L' + (24 + k * 4.6).toFixed(1) + ' ' + (150 - 8 - 90 * q).toFixed(1); }
       return o + line('M24 150H300', L, 2) + line(d, O, 4);
     },
+    goldrect: function () {
+      /* a golden rectangle cut into squares, with its spiral */
+      var U = 120, x0 = (320 - 1.618 * U) / 2, y0 = 30, P = function (x, y) { return (x0 + x * U).toFixed(1) + ' ' + (y0 + y * U).toFixed(1); };
+      var o = '<rect x="' + x0 + '" y="' + y0 + '" width="' + (1.618 * U) + '" height="' + U + '" fill="none" stroke="' + I + '" stroke-width="2"/>';
+      o += line('M' + P(1, 0) + 'V' + (y0 + U) + 'M' + P(1, .618) + 'H' + (x0 + 1.618 * U) + 'M' + P(1.382, .618) + 'V' + (y0 + U), S, 1.5);
+      return o + line('M' + P(0, 1) + 'A' + U + ' ' + U + ' 0 0 1 ' + P(1, 0) + 'A' + (.618 * U) + ' ' + (.618 * U) + ' 0 0 1 ' + P(1.618, .618) + 'A' + (.382 * U) + ' ' + (.382 * U) + ' 0 0 1 ' + P(1.236, 1), O, 4);
+    },
     kaleido: function () {
       /* one stroke copied twelve ways around a point */
       var o = '', cx = 160, cy = 90;

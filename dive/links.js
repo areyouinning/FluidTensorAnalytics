@@ -32,6 +32,8 @@ export const LINKS = [
   ['knot-maze', 'onecord', 'A perfect maze is a one-cord knot', 'linked'],
   ['knot-maze', 'celtic-knots', 'Walls are break lines', 'linked'],
   ['kaleidoscope', 'star-patterns', 'Six-fold and eight-fold symmetry', 'linked'],
+  ['golden-ratio', 'sunflower', 'The golden angle is 360° divided by φ²', 'linked'],
+  ['golden-ratio', 'star-patterns', 'Pentagons, stars and golden cuts'],
   ['sunflower', 'star-patterns', 'Patterns built from one chosen angle'],
   ['sunflower', 'rivers-all-the-way-down', 'Nature’s spirals and branches'],
   ['tsp-forecast', 'tensor-analysis', 'Tours summed with a tensor train', 'linked'],

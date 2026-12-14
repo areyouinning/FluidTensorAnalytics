@@ -16,7 +16,7 @@ html,body{height:100%;margin:0;background:#070b14;overflow:hidden;overscroll-beh
 .pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;background:rgba(18,26,44,.82);border:1px solid rgba(255,255,255,.14);color:#e9eefc;font:600 15px/1 var(--font);text-decoration:none;backdrop-filter:blur(6px)}
 .top h1{margin:0;font-size:17px;font-weight:700;text-shadow:0 1px 6px #000}
 .help{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));max-width:min(440px,calc(100% - 150px));margin:0;padding:10px 14px;border-radius:14px;background:rgba(18,26,44,.78);color:#c9d3ea;font-size:14px;line-height:1.45;pointer-events:none}
-.help b{color:#fff}
+.help b{color:#fff}.help a{color:#8cc2ff;pointer-events:auto}
 .go-btns{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
 .go-btns button{width:56px;height:56px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(18,26,44,.85);color:#fff;font-size:22px;touch-action:none;cursor:pointer}
 #panel{position:fixed;right:max(12px,env(safe-area-inset-right));top:72px;width:min(360px,calc(100% - 24px));max-height:calc(100% - 160px);overflow:auto;padding:14px 16px 16px;border-radius:18px;background:rgba(14,20,36,.92);border:1px solid rgba(255,255,255,.14);color:#e9eefc;box-shadow:0 10px 40px rgba(0,0,0,.5);backdrop-filter:blur(8px)}
@@ -55,7 +55,7 @@ html,body{height:100%;margin:0;background:#070b14;overflow:hidden;overscroll-beh
   <a class="pill" href="/" aria-label="Back to the site">← FluidTA</a>
   <h1>Dive In</h1>
 </div>
-<p class="help"><b>Drag</b> to look, <b>W A S D</b> or the arrows to float, scroll to glide, <b>click an orb</b> to visit. Each orb breathes between an <b>icosahedron</b>, colored by section, that asks the page’s question, and a <b>dodecahedron</b>, colored by topic, that says what you get to do there. <b>Lines</b> join pages that share an idea; hover or float close to read it.</p>
+<p class="help"><b>Drag</b> to look, <b>W A S D</b> or the arrows to float, scroll to glide, <b>click an orb</b> to visit. Each orb breathes between an <b>icosahedron</b>, colored by section, that asks the page’s question, and a <b>dodecahedron</b>, colored by topic, that says what you get to do there. <b>Lines</b> join pages that share an idea; hover or float close to read it. <a href="/golden-ratio.html">Why these two shapes?</a></p>
 <aside id="panel" hidden aria-label="The page you picked"></aside>
 <div class="go-btns"><button type="button" data-go="1" aria-label="Float forward">▲</button><button type="button" data-go="-1" aria-label="Float back">▼</button></div>
 <p id="live" class="sr" aria-live="polite"></p>
