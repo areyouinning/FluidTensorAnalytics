@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Berry Dash | FluidTA</title>
+<meta name="description" content="Kiddo's Games: help Pip the hedgehog eat the garden berries and dodge the beetles.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Berry Dash, the rules. No DOM: node runs this file's core for the evaluator.
+   d = 0: one slow, dozy beetle and five hearts. d = 1: four quick beetles that mostly hunt, three hearts. */
+(function () {
+  var KG = window.KG;
+  var MAP = [
+    '###############',
+    '#o....#.#....o#',
+    '#.###.....###.#',
+    '#.#...#.#...#.#',
+    '#...#.....#...#',
+    '##.##.#.#.##.##',
+    '#...#.....#...#',
+    '#.#...#.#...#.#',
+    '#.###.....###.#',
+    '#o....#.#....o#',
+    '###############'];
+  var D = [[1, 0], [0, 1], [-1, 0], [0, -1]], NAME = { R: 0, D: 1, L: 2, U: 3 };
+  var W = MAP[0].length, H = MAP.length;
+  function wall(x, y) { return x < 0 || y < 0 || x >= W || y >= H || MAP[y][x] === '#'; }
+  function bfs(sx, sy) {
+    var dist = new Int16Array(W * H).fill(-1), q = [sx + sy * W]; dist[q[0]] = 0;
+    for (var i = 0; i < q.length; i++) { var c = q[i], x = c % W, y = (c / W) | 0;
+      for (var k = 0; k < 4; k++) { var nx = x + D[k][0], ny = y + D[k][1]; if (!wall(nx, ny) && dist[nx + ny * W] < 0) { dist[nx + ny * W] = dist[c] + 1; q.push(nx + ny * W); } } }
+    return dist;
+  }
+  var START = { x: 7, y: 6 };
+  var far = bfs(START.x, START.y), SPAWNS = [];
+  (function () { var c = []; for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (!wall(x, y) && MAP[y][x] !== 'o') c.push({ x: x, y: y, d: far[x + y * W] });
+    c.sort(function (a, b) { return b.d - a.d || a.x - b.x || a.y - b.y; });
+    /* four far corners first, then the rest, never two beetles on one tile */
+    [[1, 3], [13, 3], [1, 7], [13, 7]].forEach(function (p) { SPAWNS.push({ x: p[0], y: p[1] }); }); })();
+
+  function make(d, seed) {
+    var rng = KG.rng(seed), dots = {}, nDots = 0;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (!wall(x, y) && !(x === START.x && y === START.y)) { dots[x + ',' + y] = MAP[y][x] === 'o' ? 2 : 1; nDots++; }
+    var nBugs = 1 + Math.floor(d * 3.99), bugs = [];
+    var order = [0, 3, 1, 2].slice(0, nBugs);
+    order.forEach(function (si, i) { var s = SPAWNS[si]; bugs.push({ x: s.x, y: s.y, sx: s.x, sy: s.y, dir: -1, wait: 1.5 + i * 2.5, scared: 0, hue: i }); });
+    var sim = {
+      d: d, W: W, H: H, MAP: MAP, dots: dots, left: Math.round(24 + (nDots - 24) * d), total: nDots, bugs: bugs, hearts: Math.round(5 - 2 * d), t: 0, events: [], done: false, won: false,
+      p: { x: START.x, y: START.y, dir: -1, want: -1, face: 0 }, hurtT: 0, scaredT: 0,
+      speed: 3.8 + 0.8 * d, bugSpeed: (3.8 + 0.8 * d) * (0.3 + 0.6 * d), smart: 0.05 + 0.8 * d, scareLen: 8 - 4 * d, rng: rng,
+      wall: wall, bfs: bfs, D: D,
+      step: function (dt, inp) {
+        if (this.done) return;
+        this.t += dt;
+        /* a press is a promise: the turn waits for the next opening even after the button is let go, so he never
+           has to hold two directions at once. (The evaluator's child sends dir, which counts the same way.) */
+        var pd = null;
+        if (inp && inp.pressN != null) { if (inp.pressN !== this.pressN) { this.pressN = inp.pressN; pd = inp.press; } }
+        else if (inp && inp.dir) pd = inp.dir;
+        if (pd) { var w = NAME[pd]; this.p.want = w; if (this.p.dir >= 0 && w === (this.p.dir + 2) % 4) this.p.dir = w; }
+        if (this.hurtT > 0) { this.hurtT -= dt; return; }
+        var me = this;
+        advance(this.p, this.speed * dt, function (e) {
+          if (e.want >= 0 && !wall(Math.round(e.x) + D[e.want][0], Math.round(e.y) + D[e.want][1])) return e.want;
+          if (e.dir >= 0 && !wall(Math.round(e.x) + D[e.dir][0], Math.round(e.y) + D[e.dir][1])) return e.dir;
+          return -1;
+        }, function (e) { me.eat(Math.round(e.x), Math.round(e.y)); });
+        if (this.p.dir >= 0) this.p.face = this.p.dir;
+        this.eat(Math.round(this.p.x), Math.round(this.p.y));
+        if (this.scaredT > 0) this.scaredT -= dt;
+        var pd = bfs(Math.round(this.p.x), Math.round(this.p.y));
+        this.bugs.forEach(function (b) {
+          if (b.wait > 0) { b.wait -= dt; return; }
+          var scared = me.scaredT > 0 && b.scared;
+          advance(b, me.bugSpeed * (scared ? 0.55 : 1) * dt, function (e) {
+            var cx = Math.round(e.x), cy = Math.round(e.y), opts = [];
+            for (var k = 0; k < 4; k++) if (!wall(cx + D[k][0], cy + D[k][1]) && (e.dir < 0 || k !== (e.dir + 2) % 4)) opts.push(k);
+            if (!opts.length) return (e.dir + 2) % 4;
+            if (scared || rng() < me.smart) {
+              opts.sort(function (a, b2) { var da = pd[(cx + D[a][0]) + (cy + D[a][1]) * W], db = pd[(cx + D[b2][0]) + (cy + D[b2][1]) * W]; return scared ? db - da : da - db; });
+              return opts[0];
+            }
+            return opts[Math.floor(rng() * opts.length)];
+          });
+          if (Math.hypot(b.x - me.p.x, b.y - me.p.y) < 0.62) {
+            if (scared) { b.x = b.sx; b.y = b.sy; b.dir = -1; b.wait = 2.5; b.scared = 0; me.events.push('star'); }
+            else me.hurt();
+          }
+        });
+      },
+      eat: function (x, y) {
+        var k = x + ',' + y, v = this.dots[k]; if (!v) return;
+        delete this.dots[k]; this.left--;
+        if (v === 2) { this.scaredT = this.scareLen; this.bugs.forEach(function (b) { b.scared = 1; }); this.events.push('boost'); }
+        else this.events.push({ s: 'coin', k: this.left % 6 });
+        if (this.left <= 0) { this.done = true; this.won = true; }
+      },
+      hurt: function () {
+        if (this.hurtT > 0) return;
+        this.hearts--; this.events.push('bump');
+        if (this.hearts <= 0) { this.done = true; this.won = false; return; }
+        this.hurtT = 1.4; this.p.x = START.x; this.p.y = START.y; this.p.dir = -1; this.p.want = -1;
+        this.bugs.forEach(function (b, i) { b.x = b.sx; b.y = b.sy; b.dir = -1; b.wait = 1 + i * 1.2; });
+      }
+    };
+    return sim;
+  }
+  /* move along the grid, deciding only at tile centres; reversing mid-corridor is allowed by setting dir */
+  function advance(e, dist, choose, onCenter) {
+    for (var guard = 0; dist > 1e-9 && guard < 6; guard++) {
+      var cx = Math.round(e.x), cy = Math.round(e.y);
+      var off = e.dir >= 0 ? (e.x - cx) * D[e.dir][0] + (e.y - cy) * D[e.dir][1] : 0;
+      if (Math.abs(e.x - cx) < 1e-6 && Math.abs(e.y - cy) < 1e-6) {
+        e.x = cx; e.y = cy; if (onCenter) onCenter(e);
+        var nd = choose(e); e.dir = nd; if (nd < 0) return;
+        if (wall(cx + D[nd][0], cy + D[nd][1])) { e.dir = -1; return; }
+        off = 0;
+      }
+      if (e.dir < 0) return;
+      var rem = off < 0 ? -off : 1 - off, m = Math.min(dist, rem);
+      e.x += D[e.dir][0] * m; e.y += D[e.dir][1] * m; dist -= m;
+      if (m >= rem - 1e-9) { e.x = Math.round(e.x); e.y = Math.round(e.y); }
+    }
+  }
+
+  /* the evaluator's child: heads for the nearest berry, swerves from a beetle he notices close by,
+     and sometimes just picks a way. He presses a direction; the game applies it at the next turn. */
+  function kid(sim, k, rng) {
+    var px = Math.round(sim.p.x), py = Math.round(sim.p.y), pd = bfs(px, py), best = null, bd = 1e9;
+    Object.keys(sim.dots).forEach(function (key) { var a = key.split(','), dd = pd[+a[0] + +a[1] * W]; if (dd >= 0 && dd < bd) { bd = dd; best = [+a[0], +a[1]]; } });
+    if (!best) return {};
+    var td = bfs(best[0], best[1]), opts = [];
+    for (var i = 0; i < 4; i++) if (!wall(px + D[i][0], py + D[i][1])) opts.push(i);
+    var danger = sim.bugs.filter(function (b) { return b.wait <= 0 && !(sim.scaredT > 0 && b.scared) && Math.abs(b.x - px) + Math.abs(b.y - py) <= 3.2 && rng() > k.mistake; });
+    function score(i) { var nx = px + D[i][0], ny = py + D[i][1], s = td[nx + ny * W];
+      danger.forEach(function (b) { var bdist = bfs(Math.round(b.x), Math.round(b.y))[nx + ny * W]; if (bdist <= 2) s += 30 - bdist * 8; }); return s; }
+    opts.sort(function (a, b) { return score(a) - score(b); });
+    var pick = rng() < k.mistake * 0.6 ? opts[Math.floor(rng() * opts.length)] : opts[0];
+    return { dir: 'RDLU'[pick] };
+  }
+  KG.games.berry = { make: make, kid: kid, maxT: 300 };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script src="/kg-gl.js"></script>
+<script>
+/* Berry Dash, the pictures: a clay hedge maze seen from above at a slant. Grid cell (x, y) is world
+   (x - (W-1)/2, 0, y - (H-1)/2), so "down" on the d-pad is toward the camera. */
+(function () {
+  var G = KG.games.berry, M4 = KG.M4, R = null, clay = {}, mesh = {}, built = null, cam = null, fx = [];
+  var YAW = [Math.PI / 2, 0, -Math.PI / 2, Math.PI]; /* R D L U; models face +z */
+  function wx(sim, x) { return x - (sim.W - 1) / 2; }
+  function wz(sim, y) { return y - (sim.H - 1) / 2; }
+  function build(gl, sim) {
+    if (!R) { R = KG.GL(gl); R.loadPack('/kg-art/berry').then(function (m) { clay = m; }).catch(function () {}); }
+    var g = new R.Mesh(), W = sim.W, H = sim.H;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var c = (x + y) % 2 ? [0.72, 0.9, 0.42] : [0.65, 0.86, 0.35]; if (sim.MAP[y][x] === '#') c = [0.33, 0.62, 0.3];
+      g.box(1, 0.2, 1, c, M4.trs(wx(sim, x), -0.1, wz(sim, y))); }
+    g.box(W + 1.2, 0.6, H + 1.2, [0.58, 0.4, 0.25], M4.trs(0, -0.5, 0));
+    mesh.board = R.upload(g);
+    /* the garden sits in a night meadow; Lie-flow pines (kg-gl.js lieTree) stand behind and beside it,
+       never in front, and a few fractal boulders lie about */
+    var RR = Math.max(W, H) * 0.5 + 9, mead = new R.Mesh(); mead.cyl(RR + 14, RR + 12, 0.6, [0.2, 0.42, 0.28], M4.trs(0, -1.4, 0), 48); mesh.meadow = R.upload(mead);
+    var wood = new R.Mesh(), rr = KG.rng(77);
+    for (var k = 0; k < 150; k++) { var a = rr.range(-Math.PI * 1.15, Math.PI * 0.15), r = rr.range(W / 2 + 2.5, RR + 10), x2 = Math.cos(a) * r, z2 = Math.sin(a) * r * 0.85;
+      if (Math.abs(x2) < W / 2 + 1.6 && Math.abs(z2) < H / 2 + 1.6) continue; if (z2 > H / 2 - 1) continue;
+      var v = rr(); wood.lieTree(x2, -0.8, z2, rr.range(1.6, 3.2), [0.07 + v * 0.06, 0.24 + v * 0.1, 0.2 + v * 0.06], rr); }
+    for (k = 0; k < 14; k++) { var a2 = rr() * Math.PI * 2, r2 = rr.range(W / 2 + 2, RR + 6), x3 = Math.cos(a2) * r2, z3 = Math.sin(a2) * r2 * 0.85; if (Math.abs(x3) < W / 2 + 1.6 && Math.abs(z3) < H / 2 + 1.6) continue; wood.fractalRock(x3, -0.8, z3, rr.range(0.3, 0.7), rr() * 40, [0.8, 0.78, 0.95]); }
+    mesh.wood = R.upload(wood);
+    var stand = new R.Mesh(); stand.sphere(0.5, [0.33, 0.62, 0.3], null, 10, 6, 0.4); mesh.hedge = R.upload(stand);
+    var berry = new R.Mesh(); berry.sphere(0.2, [0.9, 0.2, 0.3], null, 10, 6); mesh.berry = R.upload(berry);
+    var bug = new R.Mesh(); bug.sphere(0.4, [1, 1, 1], null, 12, 8, 0.7); mesh.bug = R.upload(bug);
+    built = sim;
+  }
+  function draw(gl, sim, view) {
+    if (built !== sim) build(gl, sim);
+    var t = view.t, asp = view.w / view.h, touch = document.body.classList.contains('kg-touch');
+    var px = wx(sim, sim.p.x), pz = wz(sim, sim.p.y), tilt = 1.0, wide = asp > 0.85;
+    /* always the whole garden: far enough back that both its width and its depth fit, on any screen shape */
+    var D = Math.max(12, (sim.W / 2 + 0.3) / (Math.tan(0.42) * asp), (sim.H / 2 + 1) * 1.05 / Math.tan(0.42) * (touch ? 1.12 : 1)), at = [0, 0, touch ? 2.2 : 0.4];
+    var want = [at[0], D * Math.sin(tilt), at[2] + D * Math.cos(tilt)];
+    if (!cam || sim.t < 0.05) cam = { e: want.slice(), a: at.slice() };
+    for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * 0.08; cam.a[i] += (at[i] - cam.a[i]) * 0.08; }
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.84, sky: [0.17, 0.12, 0.36], fog: [0.17, 0.12, 0.36], fogR: [60, 120], light: [0.45, 0.9, 0.55] });
+    R.draw(mesh.meadow, M4.id(), { clay: 1, terrain: { f: 0.8, rock: 0 }, doodle: { size: 4, k: 0.45 } });   /* the meadow is a doodle quilt */
+    R.draw(mesh.wood, M4.id(), { clay: 0 });
+    R.draw(mesh.board, M4.id(), { clay: 5, terrain: { f: 1.4, rock: 0 } });
+    for (var y = 0; y < sim.H; y++) for (var x = 0; x < sim.W; x++) if (sim.MAP[y][x] === '#') {
+      var hm = clay['hedge' + ((x * 7 + y * 3) % 3)];
+      R.draw(hm || mesh.hedge, M4.trs(wx(sim, x), hm ? 0 : 0.3, wz(sim, y), (x * 1.7 + y) % 6.28, hm ? 1.05 : 1), { outline: hm ? 0 : 0.03 });
+    }
+    Object.keys(sim.dots).forEach(function (k) {
+      var a = k.split(','), x = +a[0], y = +a[1], v = sim.dots[k], X = wx(sim, x), Z = wz(sim, y);
+      if (v === 2) { var p = 1 + 0.08 * Math.sin(t * 5); R.gem(M4.trs(X, 0.45 + Math.abs(Math.sin(t * 3)) * 0.12, Z, t * 1.2, 0.3 * p), R.gemU(t * 1.6, X + Z)); }
+      else R.draw(clay['berry' + ((x * 3 + y) % 3)] || mesh.berry, M4.trs(X, 0.02 + Math.sin(t * 3 + x + y * 2) * 0.04, Z, x + y, 1.15), { outline: 0.015 });
+    });
+    sim.bugs.forEach(function (b, i) {
+      var scared = sim.scaredT > 0 && b.scared, X = wx(sim, b.x), Z = wz(sim, b.y), sleepy = b.wait > 0;
+      var yaw = b.dir >= 0 ? YAW[b.dir] : (b.yaw || 0); b.yaw = yaw + (scared ? Math.sin(t * 9 + i) * 0.5 : 0);
+      var blink = scared && sim.scaredT < 2 && Math.floor(t * 8) % 2;
+      var m = M4.mul(M4.trs(X, Math.abs(Math.sin(t * 12 + i)) * 0.05, Z, b.yaw, sleepy ? 1.1 : 1, sleepy ? 0.8 + 0.05 * Math.sin(t * 3) : 1, sleepy ? 1.1 : 1), M4.rotZ(scared ? Math.sin(t * 7) * 0.2 : 0));
+      R.blob(X, 0.01, Z, 0.45, 0.3);
+      R.draw(clay[scared ? 'bugdizzy' : 'bug' + b.hue] || mesh.bug, m, { outline: 0.025, tint: blink ? [1.4, 1.4, 1.6] : [1, 1, 1] });
+    });
+    var p = sim.p, hurt = sim.hurtT > 0 && Math.floor(sim.hurtT * 8) % 2;
+    if (!hurt) { var moving = p.dir >= 0, hop = moving ? Math.abs(Math.sin(t * 16)) * 0.1 : 0;
+      R.blob(px, 0.01, pz, 0.5, 0.32);
+      R.draw(clay.pip || mesh.bug, M4.mul(M4.trs(px, hop, pz, YAW[p.face], 1.05), M4.rotZ(moving ? Math.sin(t * 16) * 0.1 : 0)), { outline: 0.025, tint: clay.pip ? [1, 1, 1] : [0.6, 0.4, 0.25] }); }
+    fx = fx.filter(function (f) { f.a -= 0.025; return f.a > 0; });
+    fx.forEach(function (f) { R.draw(clay.star || mesh.berry, M4.trs(wx(sim, f.x), 0.6 + (1 - f.a) * 1.4, wz(sim, f.y), t * 6, 0.5 * f.a + 0.1), { tint: f.c, glow: true }); });
+    /* sleepy beetles say z */
+    var c = view.ink; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    sim.bugs.forEach(function (b) { if (b.wait <= 0) return; var s = R.project([wx(sim, b.x) + 0.3, 1.0 + (t % 1) * 0.4, wz(sim, b.y)]);
+      c.fillStyle = 'rgba(255,255,255,' + (1 - t % 1) + ')'; c.font = '600 ' + Math.round(26 * view.dpr) + 'px ' + getComputedStyle(document.body).fontFamily; c.fillText('z', s[0] * c.canvas.width, s[1] * c.canvas.height); });
+  }  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect x="0" y="0" width="260" height="150" rx="26" fill="#B8E86B"/>' +
+    '<rect x="14" y="14" width="232" height="26" rx="13" fill="#2DB866"/><rect x="14" y="110" width="232" height="26" rx="13" fill="#2DB866"/>' +
+    '<circle cx="150" cy="75" r="9" fill="#E8344E"/><circle cx="180" cy="75" r="9" fill="#4D5BFF"/><circle cx="210" cy="75" r="9" fill="#B03AE0"/>' +
+    '<g transform="translate(92 75)"><path d="M-30 -10 L-46 -20 L-28 -22 L-40 -36 L-20 -28 L-18 -44 L-6 -30 L4 -40 L6 -26" fill="#6B3E1F"/><circle r="28" fill="#8A5530"/><ellipse cx="14" cy="5" rx="17" ry="14" fill="#F6D7A7"/><circle cx="31" cy="3" r="5" fill="#0E1B2B"/><circle cx="14" cy="-4" r="4" fill="#0E1B2B"/></g>' +
+    '<g transform="translate(36 75)"><ellipse rx="18" ry="20" fill="#FF4F9A"/><ellipse cy="-16" rx="11" ry="7" fill="#0E1B2B"/><circle cx="-4" cy="-17" r="3.5" fill="#fff"/><circle cx="5" cy="-17" r="3.5" fill="#fff"/></g></svg>';
+  KG.boot({
+    id: 'berry', title: 'Berry Dash', bg: '#2B1E5C', controls: 'dpad', webgl: true, overlay: true, art: art,
+    how: 'Eat berries till the counter says zero. Dodge the beetles! A magic gem makes them dizzy.',
+    make: G.make, draw: draw,
+    hud: function (sim) { return [{ icon: 'heart', text: sim.hearts }, { svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="#E8344E"/><circle cx="9" cy="10" r="2.4" fill="#fff" opacity=".7"/><ellipse cx="15" cy="5" rx="4" ry="2" fill="#1E9E5A"/></svg>', text: sim.left }]; },
+    onEvent: function (ev, sim) { var s = ev.s || ev; KG.play(s, ev.k); if ((s === 'coin' || s === 'boost') && sim.left > 0 && sim.left <= 5) KG.say(sim.left + (sim.left === 1 ? ' berry left!' : ' berries left!')); if (s === 'coin' || s === 'boost') fx.push({ x: sim.p.x, y: sim.p.y, a: 1, c: s === 'boost' ? [1.3, 1.1, 0.5] : [1.2, 1.2, 1.2] }); }
+  });
+})();
+</script>
+</body>
+</html>

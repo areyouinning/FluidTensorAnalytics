@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Party Mountain | FluidTA</title>
+<meta name="description" content="Kiddo's Games: roll the die around Party Mountain with three critter friends, play quick mini-games, and collect the most stars.">
+<link rel="stylesheet" href="/kg-kit.css">
+<script src="/fta.js" data-guest="kids" defer></script>
+</head>
+<body>
+<script src="/kg-core.js"></script>
+<script id="core">
+/* Party Mountain, the rules. Four players: you and three critters. Three rounds; in each, everyone
+   rolls and moves, then all four play one ten-second mini-game. Stars come from gold spaces
+   (+1), red spaces (-1), and mini-game places (3, 2, 1, 0). Most stars wins; a tie goes to you.
+   The die is fair for everyone. d sets how good the critters are at mini-games, and how quick
+   and small the things in your mini-game are. */
+(function () {
+  var KG = window.KG, ROUNDS = 3, FW = 1000, FH = 600;
+  /* twenty spaces around the island: s star, r Linus the minus (one star away), z Gus the plus (three hops more), b plain */
+  var BOARD = 'bbsbzbrbsbbzbsbrbbsb'.split('');
+  var NAMES = ['You', 'Fox', 'Bunny', 'Bear'];
+  function make(d, seed) {
+    var rng = KG.rng(seed), order = ['catch', 'pop', 'draw'];
+    for (var i = order.length - 1; i > 0; i--) { var j = rng.int(i + 1), tmp = order[i]; order[i] = order[j]; order[j] = tmp; }
+    var players = NAMES.map(function (n, i) { return { name: n, stars: 0, pos: 0, hop: 0 }; });
+    var sim = {
+      d: d, FW: FW, FH: FH, BOARD: BOARD, players: players, round: 1, ROUNDS: ROUNDS, order: order, turn: 0, phase: 'roll', timer: 0, t: 0,
+      dice: 0, steps: 0, zoomed: false, mini: null, events: [], done: false, won: false, ptr: null, rng: rng, last: null,
+      cpu: KG.lerp(0.25, 0.98, d),
+      step: function (dt, inp) {
+        if (this.done) return;
+        inp = inp || {}; this.t += dt; this.timer += dt;
+        var P = this.players[this.turn], tap = !!(inp.tap || inp.fire);
+        switch (this.phase) {
+          case 'roll':
+            if (this.turn === 0 ? (tap && this.timer > 0.3) || this.timer > 8 : this.timer > 0.9) { this.dice = 1 + rng.int(6); this.steps = this.dice; this.phase = 'rolled'; this.timer = 0; this.events.push('dice'); }
+            break;
+          case 'rolled': if (this.timer > 0.8) { this.phase = 'move'; this.timer = 0; } break;
+          case 'move':
+            if (this.timer > 0.26) { this.timer = 0; P.pos = (P.pos + 1) % BOARD.length; P.hop = 1; this.steps--; this.events.push('tick');
+              if (this.steps <= 0) this.land(P); }
+            break;
+          case 'landed': if (this.timer > 1.0) this.nextTurn(); break;
+          case 'intro': if (this.timer > 2.2) { this.phase = 'mini'; this.timer = 0; this.events.push('boost'); } break;
+          case 'mini':
+            this.mini.step(dt, inp, this);
+            if (this.mini.done) this.award();
+            break;
+          case 'result': if (this.timer > 3) { this.round++; if (this.round > ROUNDS) this.finish(); else { this.turn = 0; this.phase = 'roll'; this.timer = 0; } } break;
+        }
+        players.forEach(function (p) { p.hop = Math.max(0, p.hop - dt * 4); });
+      },
+      land: function (P) {
+        var s = BOARD[P.pos]; this.last = s;
+        if (s === 's') { P.stars++; this.events.push('star'); }
+        else if (s === 'r') { if (P.stars > 0) P.stars--; this.events.push('bump'); }
+        else if (s === 'z' && !this.zoomed) { this.zoomed = true; this.steps = 3; this.phase = 'move'; this.timer = -0.4; this.events.push('boost'); return; }
+        else this.events.push('pop');
+        this.phase = 'landed'; this.timer = 0;
+      },
+      nextTurn: function () {
+        this.zoomed = false; this.turn++;
+        if (this.turn >= 4) { this.mini = MINI[this.order[(this.round - 1) % 3]](d, rng, this); this.phase = 'intro'; this.timer = 0; this.events.push('star'); }
+        else { this.phase = 'roll'; this.timer = 0; }
+      },
+      award: function () {
+        var sc = this.mini.score, idx = [0, 1, 2, 3].sort(function (a, b) { return sc[b] - sc[a] || a - b; });
+        var gain = [3, 2, 1, 0]; this.mini.rank = idx;
+        idx.forEach(function (pi, k) { players[pi].stars += gain[k]; });
+        this.phase = 'result'; this.timer = 0; this.events.push(idx[0] === 0 ? 'win' : 'pop');
+      },
+      finish: function () {
+        var mine = players[0].stars, best = Math.max(players[1].stars, players[2].stars, players[3].stars);
+        this.done = true; this.won = mine >= best;
+      },
+      standing: function () { var me = players[0].stars; return 1 + players.filter(function (p, i) { return i > 0 && p.stars > me; }).length; }
+    };
+    return sim;
+  }
+
+  /* ---- the three mini-games. Each has its own clock and a score per player. ---- */
+  var MINI = {
+    /* catch falling fruit in your basket; the critters catch each one with their own skill */
+    catch: function (d, rng, S) {
+      return { kind: 'catch', t: 0, dur: 10, fruit: [], spawnT: 0.4, bx: 500, bw: KG.lerp(240, 110, d), fall: KG.lerp(240, 480, d), score: [0, 0, 0, 0], done: false,
+        step: function (dt, inp, S) {
+          this.t += dt; this.spawnT -= dt;
+          if (this.spawnT <= 0 && this.t < this.dur - 1.2) { this.fruit.push({ x: rng.range(80, 920), y: -40, k: rng.int(4), spin: rng() * 6 }); this.spawnT = rng.range(0.55, 0.85); }
+          var target = inp.aimX != null ? inp.aimX : S.ptr != null ? S.ptr : inp.x ? this.bx + inp.x * 1000 : this.bx;
+          var dx = KG.clamp(target, 60, 940) - this.bx, mv = 950 * dt; this.bx += Math.abs(dx) < mv ? dx : Math.sign(dx) * mv;
+          var me = this;
+          /* fruit falls from rest and gathers speed until air drag matches its weight: with drag going as v^2,
+             dv/dt = g (1 - (v / v_t)^2), and v_t is the level's fall speed */
+          this.fruit = this.fruit.filter(function (f) { f.vy = f.vy || 0; f.vy += 1500 * (1 - (f.vy / me.fall) * (f.vy / me.fall)) * dt; f.y += f.vy * dt; f.spin += dt * 3;
+            if (f.y >= 520) { if (Math.abs(f.x - me.bx) < me.bw / 2 + 24) { me.score[0]++; S.events.push({ s: 'coin', k: me.score[0] }); } else S.events.push('splash');
+              for (var j = 1; j < 4; j++) if (rng() < S.cpu) me.score[j]++; return false; }
+            return true; });
+          if (this.t >= this.dur && !this.fruit.length) this.done = true;
+        } };
+    },
+    /* pop the balloons floating up; the critters pop with their own skill */
+    pop: function (d, rng, S) {
+      return { kind: 'pop', t: 0, dur: 10, b: [], spawnT: 0.3, r: KG.lerp(62, 32, d), rise: KG.lerp(110, 280, d), score: [0, 0, 0, 0], done: false, puffs: [],
+        step: function (dt, inp, S) {
+          this.t += dt; this.spawnT -= dt; var me = this;
+          if (this.spawnT <= 0 && this.t < this.dur) { this.b.push({ x: rng.range(90, 910), y: FH + 70, k: rng.int(4), w: rng() * 6 }); this.spawnT = rng.range(0.38, 0.55);
+            for (var j = 1; j < 4; j++) if (rng() < S.cpu * 0.95) this.score[j]++; }
+          if (inp.tap) { var hit = null; this.b.forEach(function (b) { if (!hit && Math.hypot(b.x - inp.tap.x, b.y - inp.tap.y) < me.r + 14) hit = b; });
+            if (hit) { this.b.splice(this.b.indexOf(hit), 1); this.score[0]++; this.puffs.push({ x: hit.x, y: hit.y, k: hit.k, t: this.t }); S.events.push({ s: 'pop' }); } }
+          /* balloons let go from rest rise until drag balances the lift of the gas, the same v^2 law upward. A rising
+             ball sheds vortices off alternate sides, and they push it side to side at the Strouhal rate,
+             f = 0.2 U / D (FluidTA's Vortex Shedding page): big slow balloons sway slowly, small fast ones quickly */
+          this.b.forEach(function (b) { b.vy = b.vy || 0; b.vy += 700 * (1 - (b.vy / me.rise) * (b.vy / me.rise)) * dt; b.y -= b.vy * dt;
+            b.ph = (b.ph || b.w) + 2 * Math.PI * 0.2 * b.vy / (2 * me.r) * dt; b.x += Math.sin(b.ph) * 0.15 * b.vy * dt; });
+          this.b = this.b.filter(function (b) { return b.y > -80; });
+          this.puffs = this.puffs.filter(function (p) { return me.t - p.t < 0.5; });
+          if (this.t >= this.dur) this.done = true;
+        } };
+    },
+    /* three quick draws: tap the moment the star appears, not before */
+    draw: function (d, rng, S) {
+      var cpuMean = KG.lerp(1.1, 0.34, d);
+      function newSub() { return { wait: rng.range(1.3, 2.8), go: false, t: 0, times: [null, cpu(), cpu(), cpu()], early: false, over: 0 }; }
+      function cpu() { return Math.max(0.2, cpuMean + 0.12 * rng.gauss()); }
+      return { kind: 'draw', n: 0, subs: 3, sub: newSub(), score: [0, 0, 0, 0], done: false, t: 0, flash: null,
+        step: function (dt, inp, S) {
+          var u = this.sub; this.t += dt; u.t += dt;
+          if (u.over > 0) { u.over -= dt; if (u.over <= 0) { this.n++; if (this.n >= this.subs) this.done = true; else this.sub = newSub(); } return; }
+          if (!u.go && u.t >= u.wait) { u.go = true; u.goT = u.t; S.events.push('star'); }
+          if (inp.tap || inp.fire) { if (!u.go) { if (!u.early) { u.early = true; u.times[0] = 99; S.events.push('bump'); } }
+            else if (u.times[0] == null) u.times[0] = u.t - u.goT; }
+          if (u.go && (u.t - u.goT > 2.2 || (u.times[0] != null && u.t - u.goT > Math.max.apply(null, u.times.slice(1)) + 0.1))) {
+            if (u.times[0] == null) u.times[0] = 99;
+            var best = 0; for (var j = 1; j < 4; j++) if (u.times[j] < u.times[best]) best = j;
+            this.score[best]++; this.flash = best; u.over = 1.1; S.events.push(best === 0 ? 'coin' : 'tick');
+          }
+        } };
+    }
+  };
+
+  /* the evaluator's child: taps the die after a moment, chases the lowest fruit with his basket,
+     taps balloons a beat late with a wobble, and in the quick draw reacts a little slower than
+     his usual reaction time, sometimes jumping the gun. */
+  function controller(kid, rng) {
+    var next = 0, lapseEnd = -1, hold = {}, drawTap = -1, lastSub = null, lastMini = null;
+    return function (S, t) {
+      var out = { aimX: hold.aimX };
+      var m = S.mini;
+      if (S.phase === 'mini' && m.kind === 'draw') {
+        if (m.sub !== lastSub) { lastSub = m.sub; drawTap = -1; if (rng() < kid.mistake * 0.35) drawTap = t + rng.range(0.5, m.sub.wait); }
+        if (m.sub.go && drawTap < 0) drawTap = t + Math.max(0.2, kid.react * 1.15 + kid.reactSd * rng.gauss());
+        if (drawTap > 0 && t >= drawTap) { drawTap = 1e9; return { tap: { x: 500, y: 300 } }; }
+        return {};
+      }
+      if (t < lapseEnd) return out;
+      if (t < next) return out;
+      next = t + Math.max(0.12, kid.react + kid.reactSd * rng.gauss());
+      if (rng() < kid.lapseRate * kid.react) { lapseEnd = t + rng.range(kid.lapse[0], kid.lapse[1]); return out; }
+      if (S.phase === 'roll' && S.turn === 0) return { tap: { x: 500, y: 300 } };
+      if (S.phase !== 'mini') return {};
+      if (m.kind === 'catch') {
+        var low = null; m.fruit.forEach(function (f) { if (!low || f.y > low.y) low = f; });
+        if (low) hold.aimX = low.x + kid.aim * 1000 * rng.gauss();
+        return { aimX: hold.aimX };
+      }
+      if (m.kind === 'pop') {
+        var bs = m.b.filter(function (b) { return b.y < FH - 20 && b.y > 40; });
+        if (!bs.length) return {};
+        bs.sort(function (a, b) { return a.y - b.y; }); var b = bs[bs.length - 1];
+        return { tap: { x: b.x + kid.aim * 900 * rng.gauss(), y: b.y - m.rise * 0.15 * (1 - kid.lead) + kid.aim * 900 * rng.gauss() } };
+      }
+      return {};
+    };
+  }
+  KG.games.party = { make: make, controller: controller, maxT: 200 };
+})();
+</script>
+<script src="/kg-kit.js"></script>
+<script src="/kg-gl.js"></script>
+<script>
+/* Party Mountain, the pictures */
+(function () {
+  var G = KG.games.party, TAU = Math.PI * 2, L = { s: 1, ox: 0, oy: 0 }, FRONT = KG.atlas('front');
+  var COL = [['#FFC21A', '#D48A00'], ['#FF7A1A', '#B44A00'], ['#F2F2F2', '#B9B9C8'], ['#A0673E', '#6B3E1F']];
+  var MININAME = { catch: 'Fruit Catch!', pop: 'Balloon Pop!', draw: 'Quick Draw!' };
+  var MINIHOW = { catch: 'Move your basket under the fruit.', pop: 'Tap the balloons!', draw: 'Wait for the star, then tap fast!' };
+  function layout(view) { var top = 64, s = Math.min(view.w / 1000, (view.h - top) / 600); L = { s: s, ox: (view.w - 1000 * s) / 2, oy: top + (view.h - top - 600 * s) / 2 }; }
+  function face(c, x, y, r, i, t) {
+    if (FRONT.ready) { var U = r * 2.3; KG.sprite(c, FRONT, 'pal' + i, x, y + 0.8 * U, U); return; }
+    var col = COL[i];
+    c.fillStyle = col[1];
+    if (i === 0) { /* Paul's own critter: a lion cub with a mane */ for (var k = 0; k < 12; k++) { var a = k / 12 * TAU; c.beginPath(); c.arc(x + Math.cos(a) * r * 0.95, y + Math.sin(a) * r * 0.95, r * 0.35, 0, TAU); c.fill(); } }
+    if (i === 1) { c.beginPath(); c.moveTo(x - r * 0.9, y - r * 0.2); c.lineTo(x - r * 0.6, y - r * 1.3); c.lineTo(x - r * 0.1, y - r * 0.7); c.moveTo(x + r * 0.9, y - r * 0.2); c.lineTo(x + r * 0.6, y - r * 1.3); c.lineTo(x + r * 0.1, y - r * 0.7); c.fill(); }
+    if (i === 2) { c.beginPath(); c.ellipse(x - r * 0.4, y - r * 1.2, r * 0.22, r * 0.6, -0.15, 0, TAU); c.ellipse(x + r * 0.4, y - r * 1.2, r * 0.22, r * 0.6, 0.15, 0, TAU); c.fill(); }
+    if (i === 3) { c.beginPath(); c.arc(x - r * 0.75, y - r * 0.75, r * 0.32, 0, TAU); c.arc(x + r * 0.75, y - r * 0.75, r * 0.32, 0, TAU); c.fill(); }
+    var g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r); g.addColorStop(0, '#fff'); g.addColorStop(0.3, col[0]); g.addColorStop(1, col[1]);
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.ellipse(x, y + r * 0.3, r * 0.45, r * 0.35, 0, 0, TAU); c.fill();
+    c.fillStyle = '#0E1B2B'; [-1, 1].forEach(function (k) { c.beginPath(); c.arc(x + k * r * 0.33, y - r * 0.1, r * 0.11, 0, TAU); c.fill(); });
+    c.beginPath(); c.arc(x, y + r * 0.18, r * 0.09, 0, TAU); c.fill();
+  }
+  function star(c, x, y, r, rot) { if (FRONT.ready) { KG.sprite(c, FRONT, 'star', x, y, r * 2.1, { rot: Math.sin(rot) * 0.3 }); return; } c.beginPath(); for (var k = 0; k < 10; k++) { var a = rot + k / 10 * TAU - Math.PI / 2, rr = k % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); c.fillStyle = '#FFC21A'; c.fill(); c.strokeStyle = '#E08A00'; c.lineWidth = r * 0.12; c.stroke(); }
+  function spacePos(i, n) { var a = i / n * TAU - Math.PI / 2; return { x: 500 + Math.cos(a) * 380, y: 320 + Math.sin(a) * 205 }; }
+  function overlayCard(c, title, sub, t) {
+    c.fillStyle = 'rgba(14,27,43,.35)'; c.fillRect(-600, -300, 2200, 1300);
+    c.fillStyle = '#FFF8EC'; c.beginPath(); c.roundRect(220, 170, 560, 260, 40); c.fill();
+    var font = getComputedStyle(document.body).fontFamily; c.fillStyle = '#0E1B2B'; c.textAlign = 'center'; c.font = '600 60px ' + font; c.fillText(title, 500, 270); c.font = '400 30px ' + font; c.fillText(sub, 500, 330);
+  }
+  function result(c, sim, t) {
+    var m = sim.mini; overlayCard(c, '', '', t);
+    var heights = [150, 110, 80, 50], xs = [500, 360, 640, 780];
+    m.rank.forEach(function (pi, k) { var x = k === 3 ? 230 : xs[k], h = heights[k]; c.fillStyle = ['#FFC21A', '#C9D3E0', '#E0A06A', '#E4E8EE'][k]; c.fillRect(x - 60, 400 - h, 120, h);
+      face(c, x, 400 - h - 40, pi === 0 ? 36 : 30, pi, t);
+      for (var s = 0; s < [3, 2, 1, 0][k]; s++) star(c, x - 30 + s * 30, 400 - h + 30, 12, t); });
+  }
+  /* ---------- the 3D world. Board space (x, y) is world ((x - 500) / 40, 0, (y - 320) / 40); the
+     mini-games happen on a vertical plane at z = 0 with world (x, y) = ((x - 500) / 50, (base - y) / 50). */
+  var M4 = KG.M4, R = null, clay = {}, mesh = {}, cam = null, booms = [], hopN = 0, lastPos = -1, lastTurn = -1, BASE = { catch: 560, pop: 600, draw: 560 };
+  var PADC = { s: [1, 0.76, 0.1], r: [0.55, 0.36, 0.96], z: [0.13, 0.7, 0.37], b: [0.18, 0.48, 1] }, pal = { t: -9, i: -1 }, BAL = [[1, 0.31, 0.6], [0.18, 0.48, 1], [1, 0.76, 0.1], [0.13, 0.7, 0.37]];
+  function SP(i, n) { var p = spacePos(i, n); return [(p.x - 500) / 40, (p.y - 320) / 40]; }
+  function backdrop(top, mid, bot) { var m = new R.Mesh(); m.surf(function (u, v) { return [[(u - 0.5) * 260, v * 90 - 12, -60], [0, 0, 1]]; }, 1, 16, function (p) { var k = KG.clamp((p[1] + 12) / 90, 0, 1); var a = k < 0.3 ? bot : mid, b = k < 0.3 ? mid : top, u = k < 0.3 ? k / 0.3 : (k - 0.3) / 0.7; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; }); return R.upload(m); }
+  function build(gl) {
+    R = KG.GL(gl); R.loadPack('/kg-art/party').then(function (m) { clay = m; }).catch(function () {});
+    var M = R.Mesh, isl = new M();
+    isl.cyl(1, 0.92, 0.6, [0.96, 0.87, 0.64], M4.trs(0, -0.6, 0, 0, 12, 1, 7.2), 40);
+    isl.sphere(1, [0.36, 0.79, 0.42], M4.trs(0, -0.25, -0.2, 0, 7.4, 0.9, 3.9), 28, 12);
+    mesh.island = R.upload(isl);
+    var sea = new M(); sea.box(400, 0.4, 400, [0.18, 0.55, 0.85], M4.trs(0, -0.75, 0)); mesh.sea = R.upload(sea);
+    var pad = new M(); pad.cyl(0.95, 0.95, 0.22, [1, 1, 1], null, 24); mesh.pad = R.upload(pad);
+    var ring = new M(); ring.cyl(1.25, 1.25, 0.05, [1, 1, 1], null, 28); mesh.ring = R.upload(ring);
+    var bx = new M(); bx.box(1, 1, 1, [1, 1, 1]); mesh.box = R.upload(bx);
+    var cone = new M(); cone.cyl(0.32, 0, 0.5, [1, 1, 1], null, 12); mesh.cone = R.upload(cone);
+    var ball = new M(); ball.sphere(1, [1, 1, 1], null, 12, 8); mesh.ball = R.upload(ball);
+    var cl = new M(); [[0, 0, 0, 1], [0.9, -0.1, 0.2, 0.75], [-0.9, -0.15, 0, 0.7], [0.3, 0.4, 0, 0.7]].forEach(function (q) { cl.sphere(q[3], [1, 1, 1], M4.trs(q[0], q[1], q[2]), 12, 8); }); mesh.cloud = R.upload(cl);
+    var str = new M(); str.box(0.035, 1, 0.035, [1, 1, 1], M4.trs(0, -0.5, 0)); mesh.str = R.upload(str);
+    var stage = new M(); stage.box(22, 0.6, 4, [0.55, 0.36, 0.25], M4.trs(0, -0.3, 0)); stage.box(22, 0.08, 4, [0.85, 0.65, 0.4], M4.trs(0, 0.02, 0)); mesh.stage = R.upload(stage);
+    var grass = new M(); grass.box(300, 0.4, 40, [0.33, 0.66, 0.36], M4.trs(0, -0.2, -6)); mesh.grass = R.upload(grass);
+    mesh.skyCatch = backdrop([1, 0.85, 0.66], [1, 0.75, 0.66], [1, 0.7, 0.64]);
+    mesh.skyPop = backdrop([0.5, 0.8, 1], [0.66, 0.87, 1], [0.85, 0.95, 1]);
+    mesh.skyDraw = backdrop([0.08, 0.06, 0.25], [0.17, 0.12, 0.36], [0.24, 0.16, 0.4]);
+  }
+  function dieRot(v) { return [M4.id(), M4.rotX(Math.PI / 2), M4.trs(0, 0, 0, -Math.PI / 2), M4.trs(0, 0, 0, Math.PI / 2), M4.rotX(-Math.PI / 2), M4.trs(0, 0, 0, Math.PI)][v - 1]; }
+  function fit(asp, half, min) { return Math.max(min, half / (Math.tan(0.45) * asp)); }
+  function moveCam(want, at, k) { if (!cam) cam = { e: want.slice(), a: at.slice() }; for (var i = 0; i < 3; i++) { cam.e[i] += (want[i] - cam.e[i]) * k; cam.a[i] += (at[i] - cam.a[i]) * k; } }
+  /* ---------- the board is real ground: Clear Creek country, the map from the old Kiddo's Cloud
+     (AWS Terrain Tiles from USGS 3DEP, 240 x 146 cells of about 268 m, colored from its satellite
+     photo). One world unit is a kilometre across and half a kilometre up (heights doubled so the
+     mountains read), measured from 1,600 m. The twenty spaces run a loop through real places, and you
+     see it all from your own critter's eyes: giants taking kilometre hops over the mountains. ---------- */
+  var GR = null, VEX = 2, Z0 = 1600, SPW = null, TOWNAT = {}, pov = null, mapImg = null;
+  var TOWNS = [['Golden', 39.7555, -105.2211], ['Arvada', 39.8028, -105.0875], ['Standley Lake', 39.8664, -105.1176], ['Central City', 39.7969, -105.4939], ['Idaho Springs', 39.7425, -105.5136],
+    ['Georgetown', 39.7061, -105.6975], ['Mount Blue Sky', 39.5883, -105.6438], ['Echo Mountain', 39.6862, -105.5203], ['Evergreen', 39.6333, -105.3172]];
+  function loadGround() {
+    GR = { loading: true };
+    fetch('/clear-creek-ground.json').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (g) {
+      var bin = atob(g.data), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer().then(function (buf) {
+        var w = g.w, h = g.h, n = w * h, dl = new Int16Array(buf, 0, n), HM = new Float32Array(n);
+        for (var j = 0; j < h; j++) { var run = 0; for (var i2 = 0; i2 < w; i2++) { run += dl[j * w + i2]; HM[j * w + i2] = run; } }
+        GR = { w: w, h: h, bbox: g.bbox, HM: HM, d8: new Uint8Array(buf, n * 2, n), kx: g.cell_m[0] / 1000, kz: g.cell_m[1] / 1000 };
+        buildGround(null); route();
+        var img = new Image(); img.onload = function () { var cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h; var x2 = cv2.getContext('2d'); x2.drawImage(img, 0, 0, w, h); buildGround(x2.getImageData(0, 0, w, h).data); }; img.src = '/clear-creek-sat.jpg';
+      });
+    }).catch(function (e) { GR = { failed: String(e && e.message || e) }; });
+  }
+  function wx(i) { return (i - (GR.w - 1) / 2) * GR.kx; } function wz(j) { return (j - (GR.h - 1) / 2) * GR.kz; }
+  function Yc(c) { return (GR.HM[c] - Z0) / 1000 * VEX; }
+  function hAt(x, z) { var fi = KG.clamp(x / GR.kx + (GR.w - 1) / 2, 0, GR.w - 1.001), fj = KG.clamp(z / GR.kz + (GR.h - 1) / 2, 0, GR.h - 1.001), i = fi | 0, j = fj | 0, u = fi - i, v = fj - j, c = j * GR.w + i;
+    return (Yc(c) * (1 - u) + Yc(c + 1) * u) * (1 - v) + (Yc(c + GR.w) * (1 - u) + Yc(c + GR.w + 1) * u) * v; }
+  function ll(lat, lon) { var b = GR.bbox; return [wx((lon - b[0]) / (b[2] - b[0]) * (GR.w - 1)), wz((b[3] - lat) / (b[3] - b[1]) * (GR.h - 1))]; }
+  function buildGround(sat) {
+    var w = GR.w, h = GR.h, n = w * h, HM = GR.HM, c;
+    /* where the water gathers (D8 flow accumulation), so the creeks show as blue threads */
+    if (!GR.acc) { var DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1], nxt = new Int32Array(n).fill(-1), indeg = new Uint32Array(n), acc = new Float32Array(n).fill(1), q = [];
+      for (c = 0; c < n; c++) { var k = GR.d8[c]; if (k !== 255) { var ii = c % w + DX[k], jj = ((c / w) | 0) + DY[k]; if (ii >= 0 && jj >= 0 && ii < w && jj < h) { nxt[c] = jj * w + ii; indeg[nxt[c]]++; } } }
+      for (c = 0; c < n; c++) if (!indeg[c]) q.push(c);
+      for (var e = 0; e < q.length; e++) { var a = q[e], b2 = nxt[a]; if (b2 >= 0) { acc[b2] += acc[a]; if (--indeg[b2] === 0) q.push(b2); } }
+      GR.acc = acc; }
+    var col = new Array(n);
+    for (c = 0; c < n; c++) { var m = HM[c], cl;
+      if (m < 2050) cl = mixc([0.45, 0.72, 0.36], [0.25, 0.58, 0.27], KG.clamp((m - 1900) / 150, 0, 1)); else if (m < 3350) cl = [0.25, 0.58, 0.27]; else if (m < 3700) cl = [0.66, 0.68, 0.47]; else cl = m < 4100 ? [0.61, 0.56, 0.53] : [0.95, 0.96, 1];
+      if (sat) cl = mixc(cl, [Math.pow(sat[c * 4] / 255, 0.9) * 1.1, Math.pow(sat[c * 4 + 1] / 255, 0.9) * 1.1, Math.pow(sat[c * 4 + 2] / 255, 0.9) * 1.1], 0.7);
+      if (GR.acc[c] >= 60) cl = mixc(cl, [0.29, 0.66, 1], GR.acc[c] >= 600 ? 0.85 : 0.6);
+      col[c] = cl; }
+    var M = new R.Mesh(), P = new Array(n), N = new Array(n);
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) { c = j * w + i; P[c] = [wx(i), Yc(c), wz(j)];
+      var dxh = (Yc(j * w + Math.min(w - 1, i + 1)) - Yc(j * w + Math.max(0, i - 1))) / (2 * GR.kx), dzh = (Yc(Math.min(h - 1, j + 1) * w + i) - Yc(Math.max(0, j - 1) * w + i)) / (2 * GR.kz), l = Math.hypot(dxh, 1, dzh);
+      N[c] = [-dxh / l, 1 / l, -dzh / l]; }
+    for (j = 0; j < h - 1; j++) for (i = 0; i < w - 1; i++) { var A = j * w + i, B = A + w, C = A + 1, D = B + 1;
+      M.tri(P[A], P[B], P[C], [col[A], col[B], col[C]], N[A], N[B], N[C]); M.tri(P[C], P[B], P[D], [col[C], col[B], col[D]], N[C], N[B], N[D]); }
+    mesh.ground = R.upload(M); GR.N = N;
+    if (sat && !mesh.forest) plantForest(sat);
+    if (!mesh.plain) { var lo = 1e9; for (c = 0; c < n; c++) lo = Math.min(lo, Yc(c)); var pl = new R.Mesh(); pl.box(600, 0.2, 600, [0.62, 0.66, 0.5], M4.trs(0, lo - 0.25, 0)); mesh.plain = R.upload(pl); }
+    /* a small shaded map of the same ground, for the corner */
+    var cvm = document.createElement('canvas'); cvm.width = w; cvm.height = h; var xm = cvm.getContext('2d'), im = xm.createImageData(w, h);
+    for (c = 0; c < n; c++) { var sh = KG.clamp(0.75 + (N[c][0] * -0.5 + N[c][2] * -0.6) * 1.4, 0.35, 1.25); for (var ch = 0; ch < 3; ch++) im.data[c * 4 + ch] = Math.min(255, col[c][ch] * sh * 255); im.data[c * 4 + 3] = 255; }
+    xm.putImageData(im, 0, 0); mapImg = cvm;
+  }
+  /* ---------- the forest and the boulders.
+     A conifer here is one tier of branches and everything a single Lie flow does to it. Take the
+     generator X = omega J + sigma D (J turns about the trunk, D scales toward the tip, sigma < 0) and
+     its flow exp(tX), a spiral similarity fixing the tip. Tier k is exp(kX) applied to tier 0: each
+     one a fixed fraction smaller and higher, turned by the golden angle so no two line up. The tree
+     is self-similar by construction, and the same few numbers grow every one of them; only the size,
+     the generator's two coefficients and the green vary. They stand where the ground is forested
+     (the satellite photo is green and the height is between about 1,950 and 3,450 m), off the creeks
+     and clear of the spaces, a few times taller than life so a giant can see them.
+     Above the trees, boulders: a sphere pushed in and out by fractal noise (five octaves, each half
+     as strong and twice as fine), so each is a different lumpy rock. ---------- */
+  function plantForest(sat) {
+    var w = GR.w, h = GR.h, rng = KG.rng(20261205), F = new R.Mesh(), B = new R.Mesh(), trees = 0, rocks = 0;
+    function clear(x, z, r) { for (var s = 0; s < SPW.length; s++) { var dx = SPW[s][0] - x, dz = SPW[s][2] - z; if (dx * dx + dz * dz < r * r) return false; } return true; }
+    function tree(x, y, z, H, col) { F.lieTree(x, y, z, H, col, rng); }   /* kg-gl.js: one tier and its Lie flow */
+    function boulder(x, y, z, r, seed) { B.fractalRock(x, y, z, r, seed); }
+    /* how forested each cell looks, then one scale so the tree budget is spread over the whole map
+       (a cap hit partway through the scan would put every tree along the north edge) */
+    var PR = new Float32Array(w * h), sum = 0, MAXT = 6000;
+    for (var j0 = 1; j0 < h - 1; j0++) for (var i0 = 1; i0 < w - 1; i0++) { var c0 = j0 * w + i0, m0 = GR.HM[c0];
+      if (GR.acc[c0] >= 40 || m0 <= 1950 || m0 >= 3450 || GR.N[c0][1] <= 0.55) continue;
+      var r1 = sat[c0 * 4] / 255, g1 = sat[c0 * 4 + 1] / 255, b1 = sat[c0 * 4 + 2] / 255;
+      PR[c0] = KG.clamp(0.05 + (g1 - (r1 + b1) / 2) * 3 + (0.45 - (r1 + g1 + b1) / 3) * 1.2, 0, 0.75) * (m0 < 2150 ? (m0 - 1950) / 200 : 1); sum += PR[c0] * (1 + PR[c0]); }
+    var scale = Math.min(1, MAXT / Math.max(1, sum));
+    for (var j = 1; j < h - 1; j++) for (var i = 1; i < w - 1; i++) {
+      var c = j * w + i, m = GR.HM[c], ny = GR.N[c][1];
+      if (GR.acc[c] >= 40) continue;
+      if (PR[c] > 0) {
+        var pr = PR[c] * scale;
+        var nT = rng() < pr ? (rng() < PR[c] ? 2 : 1) : 0;
+        for (var q = 0; q < nT; q++) { var x = wx(i) + (rng() - 0.5) * GR.kx, z = wz(j) + (rng() - 0.5) * GR.kz; if (!clear(x, z, 0.75)) continue;
+          var H = 0.16 + rng() * 0.14, v = rng(); tree(x, hAt(x, z), z, H, [0.1 + v * 0.07, 0.3 + v * 0.12, 0.17 + v * 0.05]); trees++; }
+      } else if (m >= 3300 && m < 4300 && rocks < 700 && rng() < 0.07 + (1 - ny) * 0.3) {
+        var x2 = wx(i) + (rng() - 0.5) * GR.kx, z2 = wz(j) + (rng() - 0.5) * GR.kz; if (!clear(x2, z2, 0.6)) continue;
+        boulder(x2, hAt(x2, z2), z2, 0.05 + rng() * 0.09, rng() * 50); rocks++;
+      }
+    }
+    mesh.forest = R.upload(F); mesh.rocks = R.upload(B); GR.trees = trees; GR.rocks = rocks;
+    G.world = { trees: trees, rocks: rocks, tris: (F.p.length + B.p.length) / 9 };   /* for a console check */
+  }
+  function mixc(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+  /* twenty spaces around the loop of towns, shared out by distance, with every town on a space */
+  function route() {
+    var pts = TOWNS.map(function (q) { return ll(q[1], q[2]); }), seg = [], tot = 0, N2 = 20;
+    for (var k = 0; k < pts.length; k++) { var a = pts[k], b = pts[(k + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); seg.push(L); tot += L; }
+    var cnt = seg.map(function (L) { return Math.max(1, Math.floor(L / tot * N2)); }), sum = cnt.reduce(function (s, v) { return s + v; }, 0);
+    while (sum < N2) { var bi = 0; for (k = 1; k < seg.length; k++) if (seg[k] / cnt[k] > seg[bi] / cnt[bi]) bi = k; cnt[bi]++; sum++; }
+    SPW = []; TOWNAT = {};
+    for (k = 0; k < pts.length; k++) { TOWNAT[SPW.length] = TOWNS[k][0]; var a2 = pts[k], b3 = pts[(k + 1) % pts.length];
+      for (var q2 = 0; q2 < cnt[k]; q2++) { var u = q2 / cnt[k], x = a2[0] + (b3[0] - a2[0]) * u, z = a2[1] + (b3[1] - a2[1]) * u; SPW.push([x, hAt(x, z), z]); } }
+    /* the path between spaces, dotted along the ground */
+    var tr = new R.Mesh(); for (k = 0; k < SPW.length; k++) { var s0 = SPW[k], s1 = SPW[(k + 1) % SPW.length], L2 = Math.hypot(s1[0] - s0[0], s1[2] - s0[2]), m2 = Math.floor(L2 / 0.55);
+      for (var d2 = 1; d2 < m2; d2++) { var x3 = s0[0] + (s1[0] - s0[0]) * d2 / m2, z3 = s0[2] + (s1[2] - s0[2]) * d2 / m2; tr.sphere(0.09, [1, 0.97, 0.86], M4.trs(x3, hAt(x3, z3) + 0.06, z3), 6, 4); } }
+    mesh.trail = R.upload(tr);
+  }
+  /* where a player is: on a space, or partway through a hop, arcing high over whatever is in between */
+  function plPos(sim, pi) {
+    var n = SPW.length, pl = sim.players[pi], cur = SPW[pl.pos], same = sim.players.filter(function (o) { return o.pos === pl.pos; }), k = same.indexOf(pl), off = same.length > 1 ? (k - (same.length - 1) / 2) * 0.9 : 0;
+    var nx = SPW[(pl.pos + 1) % n], dx = nx[0] - cur[0], dz = nx[2] - cur[2], dl = Math.hypot(dx, dz) || 1, ox = -dz / dl * off, oz = dx / dl * off;
+    if (pl.hop <= 0) return [cur[0] + ox, hAt(cur[0] + ox, cur[2] + oz), cur[2] + oz];
+    var pv = SPW[(pl.pos + n - 1) % n], u = 1 - pl.hop, x = pv[0] + (cur[0] - pv[0]) * u + ox, z = pv[2] + (cur[2] - pv[2]) * u + oz, L = Math.hypot(cur[0] - pv[0], cur[2] - pv[2]), arc = Math.sin(u * Math.PI) * (1.2 + L * 0.3);
+    return [x, Math.max(pv[1] + (cur[1] - pv[1]) * u, hAt(x, z) + 0.2) + arc, z];
+  }
+  function board3d(sim, view, t) {
+    var asp = view.w / view.h;
+    if (!GR) loadGround();
+    if (!SPW || !mesh.ground) { R.frame({ w: view.canvas.width, h: view.canvas.height, eye: [0, 2, 8], at: [0, 2, 0], sky: [0.45, 0.72, 0.98] }); R.draw(mesh.cloud, M4.trs(Math.sin(t) * 2, 2, 0, 0, 1.2), { tint: [1.1, 1.1, 1.15] }); return; }
+    var n = SPW.length, act = sim.turn < 4 ? sim.turn : 0, me = plPos(sim, 0), P = sim.players[act];
+    /* your eyes: on your turn you look ahead to the next space; on theirs you turn and watch them hop */
+    var look;
+    if (act === 0) { var nx = SPW[(sim.players[0].pos + 1) % n]; look = [nx[0], nx[1] + 0.8, nx[2]]; } else { var q = plPos(sim, act); look = [q[0], q[1] + 0.9, q[2]]; }
+    var eyeW = [me[0], me[1] + 1.25, me[2]];
+    if (!pov) pov = { e: eyeW.slice(), yaw: Math.atan2(look[0] - me[0], look[2] - me[2]), pitch: -0.1 };
+    for (var i = 0; i < 3; i++) pov.e[i] += (eyeW[i] - pov.e[i]) * 0.22;
+    pov.e[1] = Math.max(pov.e[1], hAt(pov.e[0], pov.e[2]) + 0.7);
+    var dx = look[0] - pov.e[0], dz = look[2] - pov.e[2], wy = Math.atan2(dx, dz), wp = KG.clamp(Math.atan2(look[1] - pov.e[1], Math.hypot(dx, dz)), -0.45, 0.3) - 0.06;
+    pov.yaw += Math.atan2(Math.sin(wy - pov.yaw), Math.cos(wy - pov.yaw)) * 0.07; pov.pitch += (wp - pov.pitch) * 0.07;
+    var fw = [Math.sin(pov.yaw) * Math.cos(pov.pitch), Math.sin(pov.pitch), Math.cos(pov.yaw) * Math.cos(pov.pitch)], e = pov.e;
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: e, at: [e[0] + fw[0] * 5, e[1] + fw[1] * 5, e[2] + fw[2] * 5], fov: asp < 1 ? 1.15 : 0.85, sky: [0.45, 0.72, 0.98], fog: [0.8, 0.88, 0.96], fogR: [18, 80], far: 300, light: [0.45, 0.75, 0.5], pov: true });
+    [[-20, 10, -14], [14, 11, -8], [2, 9, 12], [26, 10, 10], [-30, 12, 6]].forEach(function (c, k) { R.draw(mesh.cloud, M4.trs(c[0] + Math.sin(t * 0.05 + k) * 3, c[1], c[2], k, 2.2), { tint: [1.1, 1.1, 1.15] }); });
+    R.draw(mesh.plain, M4.id(), { clay: 1, terrain: 3 });
+    R.draw(mesh.ground, M4.id(), { clay: 1.5, terrain: { f: 3, snow: 4.1 } });   /* snow from about 3,650 m */
+    if (mesh.forest) { R.draw(mesh.forest, M4.id(), { clay: 0 }); R.draw(mesh.rocks, M4.id(), { clay: 4 }); }
+    R.draw(mesh.trail, M4.id(), { unlit: true, tint: [1, 1, 1] });
+    for (var s = 0; s < n; s++) { var sp = SPW[s], ty = sim.BOARD[s], cpad = PADC[ty];
+      R.draw(mesh.pad, M4.trs(sp[0], sp[1] - 0.04, sp[2], 0, 0.8, 1, 0.8), { tint: cpad, outline: 0.03, clay: 6, doodle: { size: 1.3, obj: true, mode: 0, k: 0.6, swirl: s % 2 ? 0.3 : -0.3, pal: s } });   /* each space is a doodle tile */
+      R.draw(mesh.box, M4.trs(sp[0], sp[1] + 1.1, sp[2], 0, 0.08, 2.2, 0.08), { tint: [0.95, 0.93, 0.88] });
+      R.draw(mesh.ball, M4.trs(sp[0], sp[1] + 2.3, sp[2], 0, 0.28), { tint: cpad, glow: true, outline: 0.02 });
+      if (ty === 's') R.draw(clay.star || mesh.ball, M4.trs(sp[0], sp[1] + 0.6 + Math.sin(t * 2 + s) * 0.08, sp[2], Math.sin(t * 1.5 + s) * 0.6, clay.star ? 1.2 : 0.25), { outline: 0.02 });
+      if (ty === 'r' || ty === 'z') { var who = clay[ty === 'z' ? 'gus' : 'linus'], jt = pal.i === s ? t - pal.t : 9, jy = jt < 1.2 ? Math.abs(Math.sin(jt * 8)) * 0.6 * (1.2 - jt) : 0;
+        if (who) R.draw(who, M4.trs(sp[0], sp[1] + 0.1 + jy, sp[2], Math.atan2(e[0] - sp[0], e[2] - sp[2]) + (jt < 1.2 ? jt * 10 : 0), 0.9), { outline: 0.025 }); } }
+    /* count the hops, in clay, over whoever is moving */
+    if (sim.turn !== lastTurn || sim.phase === 'roll') { hopN = 0; lastTurn = sim.turn; lastPos = P.pos; }
+    if ((sim.phase === 'move' || sim.phase === 'landed') && P.pos !== lastPos) { hopN++; lastPos = P.pos; }
+    [1, 2, 3].forEach(function (pi) { var p = plPos(sim, pi), face2 = Math.atan2(e[0] - p[0], e[2] - p[2]);
+      if (sim.turn === pi && sim.phase !== 'result' && sim.phase !== 'intro') R.draw(mesh.ball, M4.trs(p[0], p[1] + 4, p[2], 0, 0.35, 4, 0.35), { unlit: true, glow: true, alpha: 0.35, tint: BAL[pi] });
+      R.blob(p[0], hAt(p[0], p[2]) + 0.02, p[2], 0.45, 0.3);
+      R.draw(clay['pal' + pi] || mesh.ball, M4.trs(p[0], p[1], p[2], face2 + Math.sin(t * 2 + pi) * 0.15, clay.pal0 ? 1.45 : 0.4), { outline: 0.025, tint: clay.pal0 ? [1, 1, 1] : BAL[pi] }); });
+    /* the die, and your own hop count, float in front of you */
+    var fr = [e[0] + fw[0] * 3.2, e[1] + fw[1] * 3.2 - 0.25, e[2] + fw[2] * 3.2];
+    if (sim.phase === 'roll' || sim.phase === 'rolled' || sim.phase === 'move') {
+      var rolling = sim.phase === 'roll', side = act === 0 ? -0.55 : -1.05, dp = [fr[0] + Math.cos(pov.yaw) * side, fr[1] - 0.35, fr[2] - Math.sin(pov.yaw) * side];
+      if (rolling && sim.turn === 0) R.draw(mesh.ball, M4.trs(dp[0], dp[1], dp[2], 0, 0.36 + 0.03 * Math.sin(t * 6)), { unlit: true, alpha: 0.3 });
+      var dm = rolling ? M4.mul(M4.trs(dp[0], dp[1] + Math.abs(Math.sin(t * 6)) * 0.08, dp[2], t * 3), M4.mul(M4.rotX(t * 5), M4.rotZ(t * 4))) : M4.mul(M4.mul(M4.trs(dp[0], dp[1], dp[2], pov.yaw + Math.PI), M4.rotX(-0.25)), dieRot(sim.dice));
+      if (clay.die) R.draw(clay.die, M4.mul(dm, M4.trs(0, -0.12, 0, 0, 0.34)), { outline: 0.02 });
+    }
+    if (hopN > 0 && hopN < 10 && clay.glyph_1 && (sim.phase === 'move' || sim.phase === 'landed')) {
+      var gp = act === 0 ? [fr[0], fr[1] + 0.9, fr[2]] : (function () { var p = plPos(sim, act); return [p[0], p[1] + 2.4, p[2]]; })();
+      R.draw(clay['glyph_' + hopN], M4.trs(gp[0], gp[1], gp[2], pov.yaw + Math.PI, act === 0 ? 0.55 : 0.9), { outline: 0.025, tint: [1.05, 0.85, 0.3] }); }
+    if (sim.phase === 'landed' && sim.last === 's') { var lp = act === 0 ? fr : SPW[P.pos]; R.draw(clay.star || mesh.ball, M4.trs(lp[0], lp[1] + 0.6 + sim.timer * 1.5, lp[2], t * 4, (act === 0 ? 0.7 : 1.2) * (1 - sim.timer * 0.6)), { glow: true }); }
+  }
+  /* the corner map, and the names of the towns you can see */
+  function boardOverlay(c, sim, view, t) {
+    if (!SPW || !mapImg) { if (GR && GR.failed) { c.fillStyle = '#0E1B2B'; c.font = '600 18px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.fillText('The map did not load (' + GR.failed + ').', view.w / 2, view.h / 2); } return; }
+    var font = getComputedStyle(document.body).fontFamily, n = SPW.length;
+    c.textAlign = 'center'; c.font = '600 15px ' + font;
+    for (var k in TOWNAT) { var sp = SPW[k], pr = R.project([sp[0], sp[1] + 2.9, sp[2]]); if (pr[2] <= 0.5 || pr[2] > 60 || pr[0] < -0.1 || pr[0] > 1.1) continue;
+      var x = pr[0] * view.w, y = pr[1] * view.h, tw = c.measureText(TOWNAT[k]).width + 16; c.globalAlpha = KG.clamp(1.4 - pr[2] / 50, 0.35, 1);
+      c.fillStyle = 'rgba(255,248,236,.92)'; c.beginPath(); c.roundRect(x - tw / 2, y - 22, tw, 26, 13); c.fill(); c.fillStyle = '#0E1B2B'; c.fillText(TOWNAT[k], x, y - 4); c.globalAlpha = 1; }
+    var S = Math.min(180, view.w * 0.36), Hm = S * GR.h * GR.kz / (GR.w * GR.kx), mx = view.w - S - 10, my = 126;   /* below the camera button */
+    c.fillStyle = 'rgba(255,248,236,.92)'; c.beginPath(); c.roundRect(mx - 4, my - 4, S + 8, Hm + 8, 10); c.fill(); c.drawImage(mapImg, mx, my, S, Hm);
+    function M2(p) { return [mx + (p[0] / (GR.w * GR.kx) + 0.5) * S, my + (p[2] / (GR.h * GR.kz) + 0.5) * Hm]; }
+    c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 2; c.setLineDash([3, 3]); c.beginPath(); SPW.forEach(function (p, i) { var q = M2(p); if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.closePath(); c.stroke(); c.setLineDash([]);
+    SPW.forEach(function (p, i) { var q = M2(p); c.fillStyle = 'rgb(' + PADC[sim.BOARD[i]].map(function (v) { return Math.round(v * 255); }).join(',') + ')'; c.beginPath(); c.arc(q[0], q[1], 3, 0, 7); c.fill(); });
+    [1, 2, 3, 0].forEach(function (pi) { var q = M2(plPos(sim, pi)), r = pi === 0 ? 7 : 5.5; c.fillStyle = COL[pi][0]; c.strokeStyle = '#0E1B2B'; c.lineWidth = 2; c.beginPath(); c.arc(q[0], q[1], r * (sim.turn === pi ? 1 + 0.15 * Math.sin(t * 6) : 1), 0, 7); c.fill(); c.stroke(); });
+  }  function burst(x, y, c, k) { for (var i = 0; i < k; i++) { var an = i / k * Math.PI * 2; booms.push({ x: x, y: y, vx: Math.cos(an) * 4, vy: Math.sin(an) * 4, a: 1, c: c }); } }
+  function mini3d(sim, view, t) {
+    var m = sim.mini, asp = view.w / view.h, D = fit(asp, 11, 17), B = BASE[m.kind];
+    function X(x) { return (x - 500) / 50; } function Y(y) { return (B - y) / 50; }
+    moveCam([0, 5.6, D], [0, 5.0, 0], 1);
+    R.frame({ w: view.canvas.width, h: view.canvas.height, eye: cam.e, at: cam.a, fov: 0.9, sky: [0.5, 0.8, 1], fog: [0.9, 0.9, 1], fogR: [60, 160], far: 300, light: [0.4, 0.8, 0.6] });
+    if (m.kind === 'catch') {
+      R.draw(mesh.skyCatch, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.id(), { clay: 1.5, terrain: { f: 1, rock: 0 }, doodle: { size: 3.2, k: 0.35 } });
+      [-7.6, -2.4, 2.8, 7.6].forEach(function (x, k) { if (clay.palm) R.draw(clay.palm, M4.trs(x * 1.3 - 0.9, 0, -9, 0.3 + k, 2.2), { outline: 0.04 }); });
+      m.fruit.forEach(function (f) { R.draw(clay['fruit' + f.k] || mesh.ball, M4.mul(M4.trs(X(f.x), Y(f.y) - 0.8, 0, f.spin, 1.7), M4.rotZ(Math.sin(f.spin) * 0.3)), { outline: 0.02 }); R.blob(X(f.x), 0.02, 0, 0.4, 0.15); });
+      var sx = (m.bw / 50) / 1.7; R.blob(X(m.bx), 0.02, 0.3, sx * 0.9, 0.3);
+      if (clay.basket) R.draw(clay.basket, M4.trs(X(m.bx), 0, 0.3, 0, sx, 1.1, 1.1), { outline: 0.03 });
+      if (clay.pal0) R.draw(clay.pal0, M4.trs(X(m.bx), 0.35, 0.3, 0, 1.0), { outline: 0.025 });
+    }
+    if (m.kind === 'pop') {
+      R.draw(mesh.skyPop, M4.id(), { unlit: true, glow: true });
+      [[-8, 9, -10], [6, 11, -12], [1, 7, -14], [11, 6, -10]].forEach(function (c, k) { R.draw(mesh.cloud, M4.trs(c[0] + Math.sin(t * 0.2 + k) * 1.5, c[1], c[2], 0, 1.8), { tint: [1.1, 1.1, 1.15] }); });
+      m.b.forEach(function (b) { var x = X(b.x), y = Y(b.y), r = m.r / 50;
+        R.draw(mesh.str, M4.trs(x, y - r * 0.9, 0.02, 0, 1, r * 1.8, 1), { unlit: true, tint: [0.3, 0.35, 0.45] });
+        R.draw(clay['balloon' + b.k] || mesh.ball, M4.trs(x, y - r * 1.1, 0, Math.sin(t + b.w) * 0.3, clay.balloon0 ? r / 0.45 : r), { outline: 0.02, tint: clay.balloon0 ? [1, 1, 1] : BAL[b.k] }); });
+      m.puffs.forEach(function (p) { if (!p.done) { p.done = 1; burst(X(p.x), Y(p.y), BAL[p.k], 12); } });
+    }
+    if (m.kind === 'draw') {
+      var u = m.sub, go = u.go && u.over <= 0;
+      R.draw(mesh.skyDraw, M4.id(), { unlit: true, glow: true }); R.draw(mesh.grass, M4.trs(0, -0.6, 0), { tint: [0.55, 0.42, 0.8], clay: 1.5, terrain: { f: 1, rock: 0 }, doodle: { size: 3.2, k: 0.35 } }); R.draw(mesh.stage, M4.trs(0, 0, 0), { clay: 3 });
+      for (var i = 0; i < 4; i++) { var x = X(160 + i * 227), jump = u.over > 0 && m.flash === i ? Math.abs(Math.sin(t * 10)) * 0.6 : 0;
+        R.draw(clay['pal' + i] || mesh.ball, M4.trs(x, jump, 0.5, Math.sin(t * 1.5 + i) * 0.1, (i === 0 ? 2.1 : 1.8) * (clay.pal0 ? 1 : 0.4)), { outline: 0.03, tint: i === 0 && u.early ? [1.2, 0.8, 0.8] : clay.pal0 ? [1, 1, 1] : BAL[i] });
+        if (u.over > 0 && m.flash === i) R.draw(clay.star || mesh.ball, M4.trs(x, 3.6, 0.5, t * 4, 1.4), { glow: true, outline: 0.02 }); }
+      if (go) R.draw(clay.star || mesh.ball, M4.trs(0, 7, 0, t * 2, 4.5 * (1 + 0.1 * Math.sin(t * 20))), { glow: true, outline: 0.04 });
+    }
+    booms = booms.filter(function (b) { b.a -= 0.025; b.x += b.vx / 60; b.y += b.vy / 60; b.vy -= 8 / 60; return b.a > 0; });
+    booms.forEach(function (b) { R.draw(mesh.ball, M4.trs(b.x, b.y, 0.1, 0, 0.18 * b.a + 0.04), { tint: b.c }); });
+  }
+  function draw3d(gl, sim, view) {
+    if (!R) build(gl);
+    var t = view.t;
+    if (sim.mini && (sim.phase === 'mini' || sim.phase === 'intro' || sim.phase === 'result')) mini3d(sim, view, t); else { if (sim.phase === 'roll' && cam && cam.mini) cam = null; board3d(sim, view, t); }
+    if (sim.phase === 'mini') cam.mini = true;
+  }
+  /* the words and cards, on the 2D layer over the world */
+  function overlay2d(c, sim, view) {
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    c.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); if (sim.phase !== 'mini' && sim.phase !== 'result' && sim.phase !== 'intro') boardOverlay(c, sim, view, view.t); layout(view); c.save(); c.translate(L.ox, L.oy); c.scale(L.s, L.s);
+    var t = view.t, font = getComputedStyle(document.body).fontFamily;
+    if (sim.phase === 'mini' || sim.phase === 'result') { var m = sim.mini;
+      for (var p = 0; p < 4; p++) { var x2 = 70 + p * 120; c.fillStyle = 'rgba(255,248,236,.9)'; c.beginPath(); c.roundRect(x2 - 50, 8, 100, 46, 23); c.fill(); face(c, x2 - 24, 31, 15, p, t);
+        c.fillStyle = '#0E1B2B'; c.font = '600 28px ' + font; c.textAlign = 'center'; c.fillText(m.score[p], x2 + 18, 41); }
+      var left = m.kind === 'draw' ? null : Math.max(0, Math.ceil(m.dur - m.t)); if (left != null) { c.fillStyle = 'rgba(255,248,236,.9)'; c.beginPath(); c.roundRect(890, 8, 100, 46, 23); c.fill(); c.fillStyle = '#0E1B2B'; c.font = '600 28px ' + font; c.textAlign = 'center'; c.fillText(left, 940, 41); }
+      if (m.kind === 'draw') { var u = m.sub;
+        if (!(u.go && u.over <= 0) && u.over <= 0) { c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '600 64px ' + font; c.textAlign = 'center'; c.fillText(u.early ? 'Oops!' : 'Wait...', 500, 200); }
+        for (var j = 0; j < m.subs; j++) { c.fillStyle = j < m.n ? '#FFC21A' : 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(470 + j * 30, 80, 10, 0, Math.PI * 2); c.fill(); } }
+    }
+    if (t - pal.t < 1.2 && pal.s === 'z') { c.globalAlpha = Math.max(0, 1 - (t - pal.t) / 1.2); c.fillStyle = '#22B45E'; c.font = '600 54px ' + font; c.textAlign = 'center'; c.fillText('+3', 500, 200 - (t - pal.t) * 60); c.globalAlpha = 1; }
+    if (sim.phase === 'landed' && sim.last === 'r') { c.globalAlpha = Math.max(0, 1 - sim.timer); c.fillStyle = '#8B5CF6'; c.font = '600 54px ' + font; c.textAlign = 'center'; c.fillText('-1', 500, 200 - sim.timer * 60); c.globalAlpha = 1; }
+    if (sim.phase === 'intro') overlayCard(c, MININAME[sim.mini.kind], MINIHOW[sim.mini.kind], t);
+    if (sim.phase === 'result') result(c, sim, t);
+    c.restore();
+  }  var art = '<svg class="art" viewBox="0 0 260 150" aria-hidden="true"><rect width="260" height="150" rx="26" fill="#3FB8EE"/><ellipse cx="130" cy="80" rx="118" ry="58" fill="#F6DFA4"/><ellipse cx="130" cy="78" rx="70" ry="32" fill="#5BC96B"/>' +
+    '<g fill="#2F7BFF"><ellipse cx="40" cy="88" rx="12" ry="7"/><ellipse cx="70" cy="122" rx="12" ry="7"/><ellipse cx="190" cy="122" rx="12" ry="7"/></g><ellipse cx="130" cy="130" rx="12" ry="7" fill="#FFC21A"/><ellipse cx="220" cy="88" rx="12" ry="7" fill="#F0442E"/><ellipse cx="60" cy="40" rx="12" ry="7" fill="#8B5CF6"/>' +
+    '<rect x="108" y="48" width="44" height="44" rx="10" fill="#fff" stroke="#0E1B2B" stroke-width="3"/><circle cx="120" cy="60" r="4.5" fill="#F0442E"/><circle cx="140" cy="80" r="4.5" fill="#F0442E"/><circle cx="130" cy="70" r="4.5" fill="#F0442E"/>' +
+    '<circle cx="196" cy="58" r="16" fill="#FFC21A"/><circle cx="190" cy="56" r="2.6" fill="#0E1B2B"/><circle cx="202" cy="56" r="2.6" fill="#0E1B2B"/><circle cx="70" cy="70" r="13" fill="#FF7A1A"/></svg>';
+  var lastPhase = null, lastSub = null, lastT = 0;
+  var game = null;
+  KG.boot({
+    id: 'party', title: 'Party Mountain', bg: '#1D7FD1', controls: 'tap', webgl: true, view: 'glance', overlay: true, art: art,
+    intro: function () { return SPW ? { pts: SPW } : null; },   /* the whole hop path, once the ground has loaded */
+    how: 'Roll the die and take giant hops across the real Clear Creek mountains, from Golden to Georgetown and back. Win the mini-games. Most stars wins!',
+    make: function (d, seed) { var s = G.make(d, seed); lastPhase = null; game = s; return s; },
+    draw: function (gl, sim, view) {
+      lastT = view.t; draw3d(gl, sim, view); overlay2d(view.ink, sim, view);
+      if (!sim.idle && sim.phase !== lastPhase) { lastPhase = sim.phase;
+        if (sim.phase === 'roll' && sim.turn === 0) KG.say(sim.round === 1 ? 'Your turn! Tap the die.' : 'Round ' + sim.round + '. Tap the die!');
+        if (sim.phase === 'intro') KG.say(MININAME[sim.mini.kind] + ' ' + MINIHOW[sim.mini.kind]); }
+    },
+    toSim: function (px, py, view, sim) { if (!R || !R.pv || !sim || sim.phase !== 'mini') return { x: 500, y: 300 }; var q = R.onPlaneZ(px / view.w, py / view.h, 0); return { x: q[0] * 50 + 500, y: BASE[sim.mini.kind] - q[1] * 50 }; },
+    hud: function (sim) { var fs = ['You', 'Fox', 'Bunny', 'Bear'];
+      return sim.players.map(function (p, i) { return { svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="9" fill="' + COL[i][0] + '" stroke="' + COL[i][1] + '" stroke-width="2"/><circle cx="9" cy="12" r="1.4" fill="#0E1B2B"/><circle cx="15" cy="12" r="1.4" fill="#0E1B2B"/></svg>', text: p.stars }; }); },
+    endNote: function (sim, won) { var st = sim.standing(); return won ? 'You got the most stars!' : 'You came ' + ['', '1st', '2nd', '3rd', '4th'][st] + '.'; },
+    onEvent: function (ev, sim) { KG.play(ev.s || ev, ev.k);
+      /* Gus adds three hops; Linus takes one star away */
+      var me = sim.players[sim.turn] || sim.players[0];
+      if ((ev === 'boost' && sim.phase === 'move') || (ev === 'bump' && sim.phase === 'landed')) { pal.t = lastT; pal.i = me.pos; pal.s = ev === 'boost' ? 'z' : 'r';
+        if (sim.turn === 0) KG.say(ev === 'boost' ? 'Gus says: plus 3!' : 'Linus says: minus 1 star!'); }
+      /* counting out loud: his own hops, and his stars when he lands on one */
+      if (sim.turn === 0 && ev === 'dice') sim._hops = 0;
+      if (sim.turn === 0 && ev === 'tick' && sim.phase !== 'mini') { sim._hops = (sim._hops || 0) + 1; KG.say(String(sim._hops)); }
+      if (sim.turn === 0 && ev === 'star' && sim.phase === 'landed') KG.say(sim.players[0].stars === 1 ? 'You have 1 star!' : 'You have ' + sim.players[0].stars + ' stars!'); }
+  });
+  /* the basket follows a finger */
+  var cv = document.querySelector('canvas.kg-world');
+  function ptr(e) { if (!game || !game.mini || game.mini.kind !== 'catch') return; var r = cv.getBoundingClientRect(); if (!R || !R.pv) return; game.ptr = R.onPlaneZ((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, 0)[0] * 50 + 500; }
+  cv.addEventListener('pointerdown', ptr); cv.addEventListener('pointermove', function (e) { if (e.buttons || e.pointerType === 'mouse') ptr(e); });
+  addEventListener('keydown', function (e) { if (game && /Arrow/.test(e.code)) game.ptr = null; });
+})();
+</script>
+</body>
+</html>

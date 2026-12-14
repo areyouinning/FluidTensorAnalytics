@@ -44,19 +44,6 @@
       o += dot(148, 22, 6, 'var(--gold)');
       return o;
     },
-    truck: function () {
-      /* a digger in side view: boom, stick, bucket, and the ground it bites */
-      var o = rect(0, 140, 320, 40, L);
-      o += rect(96, 86, 92, 46, O, 7);                       // body
-      o += rect(104, 62, 44, 30, B, 5);                      // cab
-      o += line('M176 100 L228 58', I, 9);                   // boom
-      o += line('M228 58 L254 100', I, 8);                   // stick
-      o += '<path d="M248 96 L276 104 L268 126 L242 116 Z" fill="' + G + '"/>';
-      o += dot(120, 138, 20, I) + dot(120, 138, 9, W);
-      o += dot(170, 138, 20, I) + dot(170, 138, 9, W);
-      o += dot(228, 58, 6, P);                               // the pivot
-      return o;
-    },
     riverlog: function () {
       /* a branching network on the left, the same lengths laid out as even steps on the right */
       var o = '', seed = 11;
@@ -141,75 +128,6 @@
       return o + rect(143, 73, s - 4, s - 4, P, 6) + text(158, 95, '4', 18, 'var(--on-accent)');
     },
     scramble3d: function () { return '<g transform="translate(60 26) skewY(-14) scale(.85)">' + this.scramble() + '</g><g opacity=".45" transform="translate(96 62) skewY(-14) scale(.85)">' + this.scramble() + '</g>'; },
-    garage: function () { // Kiddo's Cloud: a big cumulus over the mountains, raining
-      var o = rect(0, 0, 320, 180, 'var(--gold)') + rect(16, 14, 288, 152, 'var(--sky)', 16);
-      o += '<path d="M16 152 84 98l36 26 50-44 134 76v4a14 14 0 0 1-14 14H30a14 14 0 0 1-14-14Z" fill="var(--spruce)"/><path d="m170 80-20 18 14-3 8 8 10-7 10 5Z" fill="var(--snow)"/>';
-      [[150, 108], [172, 116], [194, 108], [214, 116], [236, 108]].forEach(function (p, k) { o += '<path transform="translate(' + p[0] + ' ' + p[1] + ') scale(.62)" d="M12 2.5S5 10.5 5 15a7 7 0 0 0 14 0c0-4.5-7-12.5-7-12.5Z" fill="var(--drop)"/>'; });
-      o += '<g transform="translate(0 16)"><path d="M118 84h150a20 20 0 0 0 4-40 30 30 0 0 0-48-22 36 36 0 0 0-64 6 26 26 0 0 0-42 28 14 14 0 0 0 0 28Z" fill="#C9D6E6"/>';
-      o += '<path d="M120 76h146a18 18 0 0 0 2-36 28 28 0 0 0-46-20 34 34 0 0 0-60 6 24 24 0 0 0-40 26 12 12 0 0 0-2 24Z" fill="var(--snow)"/>'; o += '</g>';
-      return o;
-    },
-    tensor: function () {
-      var o = dot(36, 90, 9, B) + text(36, 150, '1', 15, S);
-      for (var i = 0; i < 4; i++) o += rect(68, 54 + i * 18, 16, 16, O, 2);
-      o += text(76, 150, '4', 15, S);
-      for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) o += rect(106 + c * 18, 54 + r * 18, 16, 16, P, 2, .35 + (r + c) * .1);
-      o += text(140, 150, '4×4', 15, S);
-      return o + '<g>' + iso(250, 90, 4, 17, function (i, j, f) { return f === 0 ? G : f === 1 ? B : O; }) + '</g>' + text(250, 170, '4×4×4', 15, S);
-    },
-    cube: function () { var R = rng(21), h = [B, 'var(--sunk)', O]; return iso(160, 90, 6, 13.5, function (i, j, f) { return R() > .6 ? O : R() > .4 ? L : B; }); },
-    spaghetti: function () {
-      var R = rng(5), o = '';
-      for (var k = 0; k < 16; k++) { var y = 90, v = 0, d = 'M20 90'; for (var x = 36; x <= 300; x += 16) { v = v * .8 + (R() - .5) * (x / 26); y = Math.max(8, Math.min(172, y + v)); d += 'L' + x + ' ' + y.toFixed(1); } o += line(d, k === 3 ? O : B, k === 3 ? 3 : 1.5, k === 3 ? 1 : .5); }
-      return o + dot(20, 90, 5, I);
-    },
-    vortex: function () { var o = ''; [[160, 90, 110, 34], [160, 90, 72, 22], [160, 90, 38, 12]].forEach(function (e, k) { o += '<ellipse cx="' + e[0] + '" cy="' + e[1] + '" rx="' + e[2] + '" ry="' + e[3] + '" fill="none" stroke="' + [B, P, O][k] + '" stroke-width="' + (3 + k) + '" transform="rotate(' + (k * 28 - 14) + ' 160 90)"/>'; }); return o + dot(160, 90, 5, I); },
-    stir: function () { var o = ''; for (var k = 0; k < 3; k++) { var d = ''; for (var t = 0; t < 34; t += .3) { var r = 4 + t * 2.3, a = t * .62 + k * 2.09; d += (d ? 'L' : 'M') + (160 + r * Math.cos(a) * 1.5).toFixed(1) + ' ' + (90 + r * Math.sin(a)).toFixed(1); } o += line(d, [B, O, P][k], 2.4, .85); } return o; },
-    barrier: function () { var R = rng(11), o = ''; for (var k = 0; k < 90; k++) { var x = R() * 300 + 10, y = R() * 160 + 10, left = x < 160; if (R() < .22 && y > 80) left = !left; o += dot(x.toFixed(1), y.toFixed(1), 4, left ? B : O, .85); } return o + line('M160 6V70', I, 4); },
-    river: function () {
-      var R = rng(3), o = '';
-      (function go(x, y, a, w, n) { if (n === 0) return; var l = 18 + n * 6, x2 = x + Math.sin(a) * l, y2 = y - Math.cos(a) * l; o += line('M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + x2.toFixed(1) + ' ' + y2.toFixed(1), B, w); go(x2, y2, a - .45 - R() * .25, w * .72, n - 1); go(x2, y2, a + .35 + R() * .3, w * .72, n - 1); })(160, 176, 0, 9, 6);
-      return o;
-    },
-    rain: function () {
-      var R = rng(17), o = '';
-      for (var c = 0; c < 6; c++) for (var r = 0; r < 2; r++) o += '<path d="M' + (12 + c * 50) + ' ' + (108 + r * 34) + 'h46v30h-46Z" fill="' + (R() > .5 ? B : O) + '" opacity=".55"/>';
-      for (var k = 0; k < 42; k++) { var x = R() * 300 + 10, y = R() * 86 + 6; o += line('M' + x.toFixed(0) + ' ' + y.toFixed(0) + 'v12', R() > .5 ? B : O, 2.4); }
-      return o;
-    },
-    sphere: function () { var R = rng(31), o = '<circle cx="160" cy="90" r="78" fill="none" stroke="' + L + '" stroke-width="2"/>'; for (var k = 0; k < 260; k++) { var r = R() * 76, a = R() * 6.283; o += dot((160 + r * Math.cos(a)).toFixed(1), (90 + r * Math.sin(a)).toFixed(1), 2, r < 30 ? O : B, .85); } return o; },
-    bridges: function () { // Königsberg: a river in two branches round an island, and seven bridges
-      var o = rect(0, 70, 320, 50, B, 0, .35) + '<path d="M222 82H320V108H222Q212 95 222 82Z" fill="var(--sunk)"/><ellipse cx="104" cy="95" rx="66" ry="15" fill="var(--sunk)"/>';
-      [[70, 66, 70, 82], [138, 66, 138, 82], [70, 108, 70, 124], [138, 108, 138, 124], [170, 95, 220, 95], [270, 66, 270, 84], [270, 106, 270, 124]].forEach(function (p, k) { o += line('M' + p[0] + ' ' + p[1] + 'L' + p[2] + ' ' + p[3], k === 4 ? O : I, 7); });
-      return o + text(160, 160, '5 · 3 · 3 · 3', 18, S);
-    },
-    exciton: function () { // seven pigments, an excitation spread over a few of them, and the exit
-      var P = [[70, 60], [150, 40], [230, 100], [170, 140], [100, 160], [40, 120], [140, 90]], o = '';
-      [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [3, 6], [5, 6], [0, 6]].forEach(function (e) { o += line('M' + P[e[0]][0] + ' ' + P[e[0]][1] + 'L' + P[e[1]][0] + ' ' + P[e[1]][1], L, 3); });
-      o += line('M230 100H284', G, 4) + rect(284, 80, 26, 40, G, 6, .8);
-      [18, 12, 8, 4, 3, 6, 10].forEach(function (r, k) { o += dot(P[k][0], P[k][1], 11, 'var(--sunk)') + dot(P[k][0], P[k][1], r * .9, O, .85); });
-      return o;
-    },
-    ladder: function () { // rungs climbing a log scale: Earth, Moon, Sun, a star, a galaxy
-      var o = line('M60 160V20', I, 3), xs = [90, 130, 170, 215, 265], ys = [150, 122, 94, 64, 34], fs = [B, S, 'var(--gold)', O, P], rs = [9, 6, 13, 5, 10], k;
-      for (k = 0; k < 5; k++) { o += line('M54 ' + ys[k] + 'H66', I, 2) + line('M66 ' + ys[k] + 'L' + (xs[k] - rs[k] - 4) + ' ' + ys[k], L, 2) + dot(xs[k], ys[k], rs[k], fs[k]); }
-      return o + text(250, 160, '×1000 a step', 15, S);
-    },
-    imglog: function () { // rings and spokes on the left; their logarithm, a straight grid of stripes, on the right
-      var o = '', k;
-      for (k = 5; k > 0; k--) o += dot(80, 90, k * 14, k % 2 ? B : 'var(--gold)');
-      for (k = 0; k < 6; k++) { var t = k * Math.PI / 6; o += line('M' + (80 - 70 * Math.cos(t)).toFixed(1) + ' ' + (90 - 70 * Math.sin(t)).toFixed(1) + 'L' + (80 + 70 * Math.cos(t)).toFixed(1) + ' ' + (90 + 70 * Math.sin(t)).toFixed(1), W, 2); }
-      o += line('M160 90h22m-8-7 8 7-8 7', S, 3);
-      for (k = 0; k < 5; k++) o += rect(196 + k * 22, 20, 22, 140, k % 2 ? B : 'var(--gold)');
-      for (k = 1; k < 6; k++) o += line('M196 ' + (20 + k * 23.3).toFixed(1) + 'H306', W, 2);
-      return o;
-    },
-    hydrograph: function () { // rain bars falling from the top, and the river's rise and long fall below
-      var o = '', k, d = 'M24 150';
-      for (k = 0; k < 9; k++) { var h = [10, 22, 36, 30, 22, 16, 10, 6, 3][k]; o += rect(40 + k * 12, 20, 9, h, B, 2); }
-      for (k = 0; k <= 60; k++) { var t = k / 60 * 3.2, q = Math.pow(t * Math.exp(1 - t), 3.7); d += 'L' + (24 + k * 4.6).toFixed(1) + ' ' + (150 - 8 - 90 * q).toFixed(1); }
-      return o + line('M24 150H300', L, 2) + line(d, O, 4);
-    },
     units: function () { // Re = ρUL/μ, and the four base dimensions canceling
       return text(160, 74, 'Re = ρUL/μ', 34, I) + text(160, 120, 'M·L⁻³ · L·T⁻¹ · L', 17, S) + text(160, 146, 'M·L⁻¹·T⁻¹', 17, S) + line('M84 128H236', S, 2) + text(270, 138, '= 1', 22, B);
     },
@@ -334,12 +252,6 @@
       for (var k = 0; k < 16; k++) { var x = 40 + R() * 240, yy = 30 + R() * 120, a = R() * Math.PI, dx = Math.cos(a) * 20, dy = Math.sin(a) * 20, cross = Math.floor((yy - dy - 30) / 40) !== Math.floor((yy + dy - 30) / 40); o += line('M' + (x - dx).toFixed(0) + ' ' + (yy - dy).toFixed(0) + 'L' + (x + dx).toFixed(0) + ' ' + (yy + dy).toFixed(0), cross ? O : S, 3); }
       return o;
     },
-    puzzlebox: function () { // a pattern of shapes with a gap, and a star
-      var o = dot(60, 70, 22, B) + rect(100, 48, 44, 44, O, 6) + dot(182, 70, 22, B) + rect(222, 48, 44, 44, O, 6);
-      o += '<rect x="42" y="112" width="48" height="48" rx="10" fill="none" stroke="' + I + '" stroke-width="3" stroke-dasharray="6 5"/>' + text(66, 146, '?', 30, I);
-      o += '<path d="M240 108l8 17 19 2-14 13 4 19-17-10-17 10 4-19-14-13 19-2z" fill="var(--gold)" stroke="' + I + '" stroke-width="2" stroke-linejoin="round"/>';
-      return o;
-    },
     torch: function () { // a bridge, a torch, four walkers
       var o = rect(70, 104, 180, 10, S, 3) + rect(20, 112, 50, 50, G, 4, .3) + rect(250, 112, 50, 50, G, 4, .3);
       [1, 2, 5, 10].forEach(function (n, i) { o += dot(30 + (i % 2) * 22, 70 + Math.floor(i / 2) * 22, 10, i < 2 ? B : O) + text(30 + (i % 2) * 22, 74 + Math.floor(i / 2) * 22, n, 10, W); });
@@ -355,13 +267,6 @@
       var o = '';
       for (var r = 0; r < 6; r++) for (var c = 0; c < 10; c++) { var k = r * 10 + c; o += rect(60 + c * 20, 30 + r * 20, 17, 17, k === 0 ? O : B, 3, k < 30 ? 1 : .18); }
       return o + text(160, 168, '100 kg → 50 kg', 16, S);
-    },
-    rally: function () { // a monster truck on a winding track, with a star crate
-      var o = line('M-10 170C70 130 40 90 130 86S260 60 330 40', '#D9822B', 34) + line('M-10 170C70 130 40 90 130 86S260 60 330 40', W, 2, .7);
-      o += rect(190, 40, 34, 34, '#FFD23F', 4) + text(207, 66, '★', 24, W);
-      o += rect(92, 92, 82, 34, '#FF4D4D', 8) + rect(112, 72, 40, 26, '#FF4D4D', 6) + rect(118, 77, 28, 12, '#BFE6FF', 3);
-      [[100, 136], [166, 136]].forEach(function (c) { o += dot(c[0], c[1], 21, '#2A2838') + dot(c[0], c[1], 9, '#C9C6D9'); });
-      return o + text(250, 150, '3 + 2 = ?', 20, I);
     },
     blueeyes: function () { // a ring of faces, four with blue eyes, and a speech bubble
       var o = '', n = 10;
@@ -429,19 +334,83 @@
       o += line(d, O, 3);
       return o;
     },
-    phonics: function () { // three letter tiles c a t and a little speaker: sound them out
-      var o = '', L3 = ['c', 'a', 't'], cols = [B, O, G];
-      L3.forEach(function (ch, i) { var x = 40 + i * 78; o += rect(x, 54, 64, 64, W, 14) + text(x + 32, 98, ch, 40, cols[i]); });
-      o += line('M40 140H280', L, 4);
-      o += '<path d="M150 150 l18 -12 v24 z" fill="' + I + '"/>';
-      for (var k = 0; k < 3; k++) o += '<path d="M' + (172 + k * 9) + ' ' + (150 - 6 - k * 3) + ' a ' + (8 + k * 6) + ' ' + (8 + k * 6) + ' 0 0 1 0 ' + (24 + k * 6) + '" fill="none" stroke="' + I + '" stroke-width="3"/>';
-      return o;
-    },
     lti: function () { // a content card slotting into a frame: embed
       var o = rect(28, 30, 150, 120, W, 12) + rect(28, 30, 150, 26, B, 12);
       o += dot(44, 43, 4, W) + dot(58, 43, 4, W);
       o += line('M44 74H162M44 96H162M44 118H120', S, 5);
       o += rect(196, 48, 96, 84, G, 10) + line('M214 90H274M244 66V114', W, 7);
+      return o;
+    },
+    /* Kiddo's Games: bright and fixed-colour, because kids' cards sit on gold in both themes */
+    kgberry: function () { // Berry Dash: the hedgehog, a beetle, berries in a hedge maze
+      var o = rect(14, 14, 292, 152, '#B8E86B', 22) + rect(14, 14, 292, 26, '#2DB866', 13) + rect(14, 140, 292, 26, '#2DB866', 13) + rect(140, 62, 26, 56, '#2DB866', 13);
+      [196, 226, 256].forEach(function (x, i) { o += dot(x, 90, 9, ['#E8344E', '#4D5BFF', '#B03AE0'][i]) + dot(x - 3, 87, 3, '#fff', .7); });
+      o += '<path d="M60 76 46 64 62 62 52 48 70 56 72 40 82 54 92 44 94 58" fill="#6B3E1F"/>' + dot(84, 90, 28, '#8A5530') + '<ellipse cx="98" cy="95" rx="17" ry="14" fill="#F6D7A7"/>' + dot(115, 93, 5, '#0E1B2B') + dot(98, 85, 4, '#0E1B2B');
+      o += '<ellipse cx="270" cy="128" rx="0" ry="0"/><g transform="translate(118 132)"><ellipse rx="14" ry="15" fill="#FF4F9A"/><ellipse cy="-12" rx="9" ry="6" fill="#0E1B2B"/>' + dot(-3, -13, 2.6, '#fff') + dot(3, -13, 2.6, '#fff') + '</g>';
+      return o;
+    },
+    kghop: function () { // Sky Hop: floating islands and a rainbow
+      var o = rect(0, 0, 320, 180, '#8CC4FF') + dot(60, 40, 18, '#fff', .8) + dot(80, 36, 22, '#fff', .8) + dot(250, 30, 16, '#fff', .8);
+      [['#F0442E', 46], ['#FFC21A', 38], ['#22B45E', 30], ['#2F7BFF', 22]].forEach(function (r) { o += line('M' + (262 - r[1]) + ' 128a' + r[1] + ' ' + r[1] + ' 0 0 1 ' + 2 * r[1] + ' 0', r[0], 7); });
+      [[70, 132, 44], [160, 112, 30], [262, 130, 38]].forEach(function (i) { o += '<path d="M' + (i[0] - i[2]) + ' ' + i[1] + 'L' + i[0] + ' ' + (i[1] + i[2] * 0.9) + 'L' + (i[0] + i[2]) + ' ' + i[1] + 'Z" fill="#A86E40"/><ellipse cx="' + i[0] + '" cy="' + i[1] + '" rx="' + i[2] + '" ry="' + (i[2] * 0.22) + '" fill="#5BD16A"/>'; });
+      o += '<path d="M160 70l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" fill="#FFC21A" stroke="#E08A00"/>';
+      o += '<g transform="translate(72 104)"><path d="M-13-12-18-30-3-18M13-12 18-30 3-18" fill="#FF8C33"/><circle r="20" fill="#FF8C33"/><ellipse cy="6" rx="12" ry="9" fill="#FFEBC7"/>' + dot(-6, -3, 3.4, '#0E1B2B') + dot(6, -3, 3.4, '#0E1B2B') + '</g>';
+      return o;
+    },
+    kgsplash: function () { // Splash Shot: a frog lobs a water balloon at a balloon cat
+      var o = rect(0, 0, 320, 180, '#E2558F') + rect(0, 0, 320, 60, '#5B3C8F') + dot(250, 70, 30, '#FFF4C8') + rect(0, 112, 320, 68, '#3F5BB5');
+      o += '<g transform="translate(220 64)"><path d="M-18-10-14-34-2-20M18-10 14-34 2-20" fill="#FF4F9A"/><circle r="26" fill="#FF4F9A"/>' + dot(-9, -4, 5, '#fff') + dot(9, -4, 5, '#fff') + dot(-8, -3, 2.6, '#0E1B2B') + dot(10, -3, 2.6, '#0E1B2B') + '</g>';
+      o += line('M90 150Q120 40 170 70', '#fff', 3, .8) + dot(150, 64, 11, '#5CC8FF') + dot(147, 61, 3, '#fff', .8);
+      o += '<ellipse cx="74" cy="156" rx="34" ry="22" fill="#2FA35B"/>' + dot(60, 136, 10, '#fff') + dot(88, 136, 10, '#fff') + dot(60, 137, 5, '#0E1B2B') + dot(88, 137, 5, '#0E1B2B');
+      return o;
+    },
+    kgrace: function () { // Puddle Racers: a kart on a sandy road with a puddle
+      var o = rect(0, 0, 320, 180, '#8CCBFF') + rect(0, 96, 320, 84, '#6BCB5F') + '<path d="M60 180 150 96h20l90 84z" fill="#DBBD8C"/>' + '<ellipse cx="150" cy="140" rx="18" ry="6" fill="#73B3FF"/>';
+      o += '<path d="M152 96h16" stroke="#fff" stroke-width="4"/>' + dot(40, 70, 18, '#2DB866') + rect(37, 80, 6, 20, '#8A5A2B') + dot(280, 64, 22, '#FF4F9A') + rect(278, 80, 4, 22, '#fff');
+      o += '<g transform="translate(196 142)"><rect x="-30" y="-14" width="60" height="26" rx="9" fill="#F0442E"/>' + dot(-21, 14, 9, '#1E1E28') + dot(21, 14, 9, '#1E1E28') + dot(0, -26, 15, '#FF9E40') + dot(-10, -38, 6, '#FF9E40') + dot(10, -38, 6, '#FF9E40') + '</g>';
+      o += '<path d="M120 120l-14 8 14 8M108 120l-14 8 14 8" fill="none" stroke="#FF7A1A" stroke-width="5"/>';
+      return o;
+    },
+    kgmaze: function () { // Firefly Maze: a glowing firefly and its jar in a night maze
+      var o = rect(0, 0, 320, 180, '#0D1636') + line('M40 30H280V150H40ZM100 30V90M160 150V96H220M220 30V64M100 120H40', '#3FB872', 8);
+      o += dot(250, 118, 28, '#FFD866', .35) + rect(238, 104, 24, 28, '#DDEFFF', 6) + rect(235, 99, 30, 7, '#B07A3A');
+      o += dot(70, 60, 22, '#FFF08C', .4) + '<ellipse cx="70" cy="66" rx="8" ry="9" fill="#FFE14D"/>' + dot(70, 54, 8, '#3B3060') + dot(66, 53, 2.4, '#fff') + dot(74, 53, 2.4, '#fff');
+      [[130, 50], [190, 128], [290, 40]].forEach(function (p) { o += dot(p[0], p[1], 2.5, '#FFF08C', .8); });
+      return o;
+    },
+    kgparty: function () { // Party Mountain: a die on an island ringed with spaces
+      var o = rect(0, 0, 320, 180, '#3FB8EE') + '<ellipse cx="160" cy="96" rx="142" ry="70" fill="#F6DFA4"/><ellipse cx="160" cy="94" rx="84" ry="38" fill="#5BC96B"/>';
+      for (var i = 0; i < 12; i++) { var a = i / 12 * 6.283; o += '<ellipse cx="' + (160 + Math.cos(a) * 118).toFixed(0) + '" cy="' + (96 + Math.sin(a) * 56).toFixed(0) + '" rx="12" ry="7" fill="' + ['#2F7BFF', '#FFC21A', '#2F7BFF', '#F0442E', '#2F7BFF', '#8B5CF6'][i % 6] + '"/>'; }
+      o += rect(134, 66, 52, 52, '#fff', 12) + dot(147, 79, 5, '#F0442E') + dot(160, 92, 5, '#F0442E') + dot(173, 105, 5, '#F0442E');
+      o += dot(232, 70, 16, '#FFC21A') + dot(226, 68, 2.6, '#0E1B2B') + dot(238, 68, 2.6, '#0E1B2B') + dot(90, 74, 13, '#FF7A1A') + dot(250, 120, 12, '#F2F2F2');
+      return o;
+    },
+    kgrocket: function () { // Rocket Rings: a rocket heading for the ring with the next number
+      var o = rect(0, 0, 320, 180, '#5B8DEF') + rect(0, 120, 320, 60, '#FFD9B8') + '<ellipse cx="160" cy="190" rx="220" ry="40" fill="#5DA66B"/>';
+      o += '<circle cx="200" cy="70" r="40" fill="none" stroke="#FF4F9A" stroke-width="12"/><text x="200" y="85" font-size="42" font-weight="600" text-anchor="middle" fill="#fff" font-family="sans-serif">4</text>';
+      o += '<circle cx="270" cy="122" r="22" fill="none" stroke="#2F7BFF" stroke-width="8"/><text x="270" y="131" font-size="24" font-weight="600" text-anchor="middle" fill="#fff" font-family="sans-serif">7</text>';
+      o += '<g transform="translate(92 112) rotate(58)"><rect x="-13" y="-36" width="26" height="54" rx="13" fill="#F4F1EA"/><path d="M-13-18a13 18 0 0 1 26 0z" fill="#F0442E"/>' + dot(0, -3, 6, '#5CC8FF') + '<path d="M-7 18 0 38 7 18z" fill="#FFC21A"/></g>';
+      return o;
+    },
+    kgtower: function () { // Tower Tumble: red, blue, red ... and a block on its way
+      var o = rect(0, 0, 320, 180, '#8CC4FF') + '<ellipse cx="160" cy="200" rx="200" ry="56" fill="#5DBB6A"/>' + '<ellipse cx="150" cy="156" rx="42" ry="9" fill="#D9A066"/>';
+      ['#F0442E', '#2F7BFF', '#F0442E', '#2F7BFF'].forEach(function (c, i) { o += rect(128 + (i % 2) * 3, 122 - i * 28, 44, 28, c, i % 2 ? 12 : 5); });
+      o += rect(196, 18, 44, 28, '#F0442E', 5) + line('M218 0V18', '#7A6150', 3, 1) + '<text x="62" y="96" font-size="52" font-weight="600" fill="#8B5CF6" font-family="sans-serif">?</text>';
+      return o;
+    },
+    kgwish: function () { // Wishing Fountains: one fountain grown tall, a goldfish, a coin on its way
+      var o = rect(0, 0, 320, 180, '#9ED3FF') + '<ellipse cx="160" cy="200" rx="230" ry="60" fill="#5DBB6A"/>' + '<ellipse cx="160" cy="138" rx="128" ry="32" fill="#3C8FD0" stroke="#C9C0B4" stroke-width="7"/>';
+      [[78, 128], [124, 124], [196, 124], [242, 128], [100, 148], [160, 150], [220, 148]].forEach(function (p) { o += '<ellipse cx="' + p[0] + '" cy="' + p[1] + '" rx="13" ry="5" fill="#E6F6FF"/>' + rect(p[0] - 4, p[1] - 12, 8, 12, '#BFE6FF', 4); });
+      o += rect(153, 36, 14, 92, '#BFE6FF', 7) + dot(160, 36, 13, '#E6F6FF');
+      o += '<g transform="translate(222 58) rotate(-18)"><ellipse rx="22" ry="14" fill="#FF8A1F"/><path d="M-20 0l-15-12v24z" fill="#FFB347"/>' + dot(10, -3, 3.5, '#0E1B2B') + '</g>';
+      o += '<circle cx="60" cy="52" r="13" fill="#FFC21A" stroke="#E08A00" stroke-width="3"/>' + line('M72 56Q110 40 146 66', '#FFFFFF', 3, 0.7);
+      return o;
+    },
+    kghub: function () { // Kiddo's Games: nine little windows
+      var o = '', cols = ['#B8E86B', '#8CC4FF', '#E2558F', '#6BCB5F', '#0D1636', '#3FB8EE', '#5B8DEF', '#FFD9B8', '#2F9BFF'];
+      cols.forEach(function (c, i) { o += rect(34 + (i % 3) * 88, 12 + Math.floor(i / 3) * 54, 76, 46, c, 11); });
+      o += dot(72, 35, 9, '#8A5530') + dot(160, 35, 9, '#FF8C33') + dot(248, 35, 9, '#FF4F9A') + dot(72, 89, 9, '#F0442E') + dot(160, 89, 7, '#FFE14D') + rect(237, 78, 22, 22, '#fff', 5);
+      o += '<circle cx="72" cy="143" r="11" fill="none" stroke="#FF4F9A" stroke-width="4"/>' + rect(150, 128, 20, 12, '#F0442E', 3) + rect(150, 142, 20, 12, '#2F7BFF', 5) + '<path d="M232 146h32l-5 9h-22z" fill="#F0442E"/>';
       return o;
     },
     parallel: function () { var R = rng(19), o = ''; [50, 123, 196, 270].forEach(function (x) { o += line('M' + x + ' 18V162', S, 2); }); for (var k = 0; k < 14; k++) { var d = 'M50 ' + (20 + R() * 140).toFixed(0) + 'L123 ' + (20 + R() * 140).toFixed(0) + 'L196 ' + (20 + R() * 140).toFixed(0) + 'L270 ' + (20 + R() * 140).toFixed(0); o += line(d, k === 2 ? O : B, k === 2 ? 3 : 1.4, k === 2 ? 1 : .45); } return o; }
