@@ -111,6 +111,15 @@
       for (k = 0; k <= 60; k++) { var t = k / 60 * 3.2, q = Math.pow(t * Math.exp(1 - t), 3.7); d += 'L' + (24 + k * 4.6).toFixed(1) + ' ' + (150 - 8 - 90 * q).toFixed(1); }
       return o + line('M24 150H300', L, 2) + line(d, O, 4);
     },
+    kaleido: function () {
+      /* one stroke copied twelve ways around a point */
+      var o = '', cx = 160, cy = 90;
+      for (var k = 0; k < 6; k++) for (var m = 0; m < 2; m++) {
+        var t = k * Math.PI / 3, s = m ? -1 : 1, p = [[12, 4], [40, 18], [62, 6]].map(function (q) { var x = q[0], y = s * q[1]; return (cx + x * Math.cos(t) - y * Math.sin(t)).toFixed(1) + ' ' + (cy + x * Math.sin(t) + y * Math.cos(t)).toFixed(1); });
+        o += line('M' + p.join('L'), k % 2 ? B : G, 4);
+      }
+      return o + dot(cx, cy, 5, O);
+    },
     knotmaze: function () {
       /* maze walls on a 5 × 3 grid, with a cord weaving through and a star */
       var o = '', s = 30, x0 = 85, y0 = 45, walls = 'M85 45H235V135H85ZM115 45V105M145 75V135M175 45V75H205M205 105V135M115 105H145';
