@@ -22,6 +22,30 @@
   }
 
   window.FTA_THUMBS = {
+    knot: function () {
+      /* a simple two-cord plait inside a frame */
+      var o = '', d1 = 'M110 40 C150 40 170 60 160 90 C150 120 170 140 210 140', d2 = 'M110 140 C150 140 170 120 160 90 C150 60 170 40 210 40';
+      o += '<rect x="90" y="25" width="140" height="130" rx="10" fill="none" stroke="' + S + '" stroke-width="1.5" opacity=".5"/>';
+      o += '<path d="' + d1 + '" fill="none" stroke="' + B + '" stroke-width="12" stroke-linecap="round"/>';
+      o += '<path d="M110 40 C70 40 70 140 110 140" fill="none" stroke="' + O + '" stroke-width="12"/><path d="M210 40 C250 40 250 140 210 140" fill="none" stroke="' + B + '" stroke-width="12"/>';
+      o += '<path d="' + d2 + '" fill="none" stroke="var(--panel)" stroke-width="18"/><path d="' + d2 + '" fill="none" stroke="' + O + '" stroke-width="12" stroke-linecap="round"/>';
+      return o;
+    },
+    girih: function () {
+      /* an eight-pointed star in an octagon, with its neighbours' points */
+      var o = '', cx = 160, cy = 90, pts = [];
+      for (var k = 0; k < 16; k++) { var a = k * Math.PI / 8, r = k % 2 ? 34 : 70; pts.push((cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1)); }
+      o += '<polygon points="' + pts.join(' ') + '" fill="none" stroke="' + O + '" stroke-width="5" stroke-linejoin="round"/>';
+      o += '<circle cx="' + cx + '" cy="' + cy + '" r="74" fill="none" stroke="' + S + '" stroke-width="1.2" opacity=".5"/>';
+      [[60, 30], [260, 30], [60, 150], [260, 150]].forEach(function (p) { o += dot(p[0], p[1], 6, B); });
+      return o;
+    },
+    sunflower: function () {
+      /* 260 seeds at the golden angle */
+      var o = '', g = Math.PI * (3 - Math.sqrt(5));
+      for (var k = 1; k <= 260; k++) { var r = 5.2 * Math.sqrt(k), a = k * g; o += dot(160 + r * Math.cos(a), 90 + r * Math.sin(a), 3, k % 21 === 0 ? O : k % 34 === 0 ? B : G); }
+      return o;
+    },
     unitdist: function () {
       /* a shrunk grid: every pair at distance √5 joined, so each point has many unit partners */
       var o = '', s = 26, x0 = 95, y0 = 22, k = 6;

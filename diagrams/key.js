@@ -149,6 +149,12 @@ export const KEY = C(
                       C('The guess, the zeros, and a claimed proof.', '/riemann.html',
                         'The claimed Lean proof itself, read in plain English.', '/riemann-in-english.html')))),
                 'Pictures, circles or patterns.',
+                C('A pattern you can draw yourself, the traditional way.',
+                  C('Woven cords: Celtic knots on a grid of dots.', '/celtic-knots.html',
+                    'Stars, or seeds.',
+                    C('Islamic star patterns grown from a tiling.', '/star-patterns.html',
+                      'Seeds packed in a sunflower by the golden angle.', '/sunflower.html')),
+                  'Something else to look at.',
                 C('The logarithm of a picture.', '/image-log.html',
                   'Circles, cells, or a sum that never ends.',
                   C('One circle, and everything it secretly runs.', '/circles.html',
@@ -158,7 +164,7 @@ export const KEY = C(
                       C('A coast that gets longer the shorter your ruler.', '/coastline.html',
                         'Something that shrinks forever and still ends.',
                         C('Achilles chasing a tortoise.', '/zeno.html',
-                          'Potatoes that dry out and halve their weight.', '/potato-paradox.html')))))))))))));
+                          'Potatoes that dry out and halve their weight.', '/potato-paradox.html'))))))))))))));
 
 /* number the couplets the way a printed key does: depth first, a's branch before b's */
 export function number(root) {
