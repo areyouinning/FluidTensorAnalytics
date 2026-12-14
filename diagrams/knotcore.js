@@ -83,6 +83,6 @@ export function render(g, m, S, opts = {}) {
     for (const [x, y] of m.interior) { const [px, py] = P(x, y), dd = Math.hypot(px - vx, py - vy); if (dd < bd) { bd = dd; best = [x, y]; } }
     return bd <= sc * .8 ? best : null;
   }
-  return { hit };
+  return { hit, P, sc };
 }
 export const NEXT = { X: 'A', A: 'B', B: 'X' };
