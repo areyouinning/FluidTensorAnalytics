@@ -111,6 +111,14 @@
       for (k = 0; k <= 60; k++) { var t = k / 60 * 3.2, q = Math.pow(t * Math.exp(1 - t), 3.7); d += 'L' + (24 + k * 4.6).toFixed(1) + ' ' + (150 - 8 - 90 * q).toFixed(1); }
       return o + line('M24 150H300', L, 2) + line(d, O, 4);
     },
+    knotmaze: function () {
+      /* maze walls on a 5 × 3 grid, with a cord weaving through and a star */
+      var o = '', s = 30, x0 = 85, y0 = 45, walls = 'M85 45H235V135H85ZM115 45V105M145 75V135M175 45V75H205M205 105V135M115 105H145';
+      o += '<path d="M100 60L130 90L100 120M130 60L190 120L220 90L190 60L160 90L130 120" fill="none" stroke="' + B + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>';
+      o += line(walls, I, 3.5);
+      o += dot(100, 60, 7, O);
+      return o + '<path d="M220 112l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="var(--gold, #d6a43a)"/>';
+    },
     onecord: function () {
       /* two cords of different colours, and a star */
       var o = '<rect x="80" y="25" width="160" height="130" rx="10" fill="none" stroke="' + S + '" stroke-width="1.5" opacity=".5"/>';

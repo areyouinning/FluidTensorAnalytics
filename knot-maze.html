@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("fta-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Knot Maze | FluidTA</title>
+<meta name="description" content="A maze whose walls are the breaks of a Celtic knot. Guide the firefly to the star, and see why every maze with one route between any two cells weaves into a knot with a single cord.">
+<link rel="stylesheet" href="/fta.css">
+<script src="/fta.js" defer></script>
+</head>
+<body data-tab="play">
+<main id="main" class="article">
+  <a class="crumb" href="/play.html">Play</a>
+  <h1>Knot Maze</h1>
+  <p class="lede" style="margin-top:14px">This maze is secretly a Celtic knot. Its walls sit exactly where a knot’s break lines go, so a cord can weave through every corridor. Guide the firefly from the top-left corner to the star, then turn up the cord and look at what you walked through.</p>
+  <figure class="fig" data-diagram="knotmaze"><figcaption>Use the arrow keys, or tap the side of the firefly you want to go. Walking back the way you came rubs out your trail. Make a new maze, or turn the cord up to bold.</figcaption></figure>
+  <h2>Why it is one cord</h2>
+  <p>In a Celtic knot, the cord runs diagonally from crossing to crossing, and a break line turns it back. The crossings of a knot sit exactly on the edges between grid cells, so a break line is a wall and a crossing is a doorway. Any maze drawn on the grid is a knot.</p>
+  <p>The mazes here are <b>perfect</b>: there is exactly one route between any two cells. They are made by a random walk that carves passages and backs up when it gets stuck. In a perfect maze, every wall is connected to the frame and the walls never close a loop; together they form one branching tree. The cord runs around both sides of every branch of that tree, so it goes everywhere and closes up only once: <b>a perfect maze is always a one-cord knot</b>. Knock out a wall to make a loop in the maze and the cord splits in two.</p>
+  <p>That makes this the reverse of <a href="/onecord.html">One Cord</a>, where you change breaks to join cords together. To draw knots freely, see <a href="/celtic-knots.html">How do you draw a Celtic knot?</a> Celtic artists drew labyrinths and knots from the same grids; <i>Designa</i> (Wooden Books) shows them side by side.</p>
+  <a data-next></a>
+</main>
+</body>
+</html>

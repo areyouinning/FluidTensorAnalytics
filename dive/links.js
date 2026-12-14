@@ -29,6 +29,8 @@ export const LINKS = [
   ['celtic-knots', 'star-patterns', 'Interlace: patterns woven over and under'],
   ['onecord', 'celtic-knots', 'The same knots, as a puzzle', 'linked'],
   ['onecord', 'konigsberg', 'Tracing one path through every crossing'],
+  ['knot-maze', 'onecord', 'A perfect maze is a one-cord knot', 'linked'],
+  ['knot-maze', 'celtic-knots', 'Walls are break lines', 'linked'],
   ['sunflower', 'star-patterns', 'Patterns built from one chosen angle'],
   ['sunflower', 'rivers-all-the-way-down', 'Nature’s spirals and branches'],
   ['tsp-forecast', 'tensor-analysis', 'Tours summed with a tensor train', 'linked'],
